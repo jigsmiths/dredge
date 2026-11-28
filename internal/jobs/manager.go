@@ -14,6 +14,7 @@ import (
 	"github.com/jigsmiths/dredge/internal/library"
 	"github.com/jigsmiths/dredge/internal/monochrome"
 	"github.com/jigsmiths/dredge/internal/resolve"
+	"github.com/jigsmiths/dredge/internal/source"
 	"github.com/jigsmiths/dredge/internal/spotify"
 	"github.com/jigsmiths/dredge/internal/track"
 )
@@ -32,7 +33,9 @@ type Library interface {
 }
 
 type Deps struct {
-	Spotify  Fetcher
+	Spotify      Fetcher
+	ListenBrainz source.ListenBrainzFetcher
+
 	Search   resolve.Searcher
 	Source   download.Source
 	Library  Library
@@ -124,11 +127,11 @@ func (m *Manager) CheckWanted() {
 // Submit queues a link. created is false when the link is already queued or
 // running and that job is returned instead.
 func (m *Manager) Submit(ctx context.Context, link string) (Job, bool, error) {
-	ref, err := spotify.ParseURL(link)
+	ref, err := source.Parse(link)
 	if err != nil {
 		return Job{}, false, fmt.Errorf("%w: %w", ErrInvalid, err)
 	}
-	j, created, err := m.Create(ctx, "https://open.spotify.com/"+string(ref.Kind)+"/"+ref.ID, nil)
+	j, created, err := m.Create(ctx, ref.URL(), nil)
 	if created {
 		m.poke()
 	}
@@ -358,10 +361,10 @@ func (m *Manager) process(ctx context.Context, j Job) error {
 	var (
 		items []resolve.Item
 		kind  = library.Single
-		list  *spotify.Ref // set for a playlist, which also gets an M3U
+		list  *source.Ref // set for a Spotify playlist, which also gets an M3U
 		name  string
-		// tracks it cannot get are wanted; a picked track has no Spotify length to match with
-		fromSpotify bool
+		// tracks it cannot get are wanted; a picked track has no length from its link to match with
+		fromLink bool
 	)
 	if _, picked := strings.CutPrefix(j.URL, pickedPrefix); picked {
 		rows, err := st.Tracks(ctx, j.ID)
@@ -381,11 +384,11 @@ func (m *Manager) process(ctx context.Context, j Job) error {
 		}
 		items = []resolve.Item{it}
 	} else {
-		ref, err := spotify.ParseURL(j.URL)
+		ref, err := source.Parse(j.URL)
 		if err != nil {
 			return err
 		}
-		col, err := d.Spotify.Fetch(ctx, ref)
+		col, err := source.Fetchers{Spotify: d.Spotify, ListenBrainz: d.ListenBrainz}.Fetch(ctx, ref)
 		if err != nil {
 			return err
 		}
@@ -400,9 +403,9 @@ func (m *Manager) process(ctx context.Context, j Job) error {
 				slog.Error("recording a track", "job", j.ID, "pos", it.Pos, "err", err)
 			}
 		})
-		fromSpotify = true
+		fromLink = true
 		kind = library.KindFor(col.Kind == spotify.KindAlbum)
-		if col.Kind == spotify.KindPlaylist {
+		if ref.Service == source.Spotify && col.Kind == spotify.KindPlaylist {
 			list, name = &ref, col.Name
 		}
 	}
@@ -445,7 +448,7 @@ func (m *Manager) process(ctx context.Context, j Job) error {
 			set(r.Item.Pos, status, r.Path, r.Bytes, reason)
 		},
 	})
-	if fromSpotify {
+	if fromLink {
 		m.addWanted(ctx, items, results)
 	}
 

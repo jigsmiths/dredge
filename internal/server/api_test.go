@@ -66,6 +66,18 @@ func TestSubmitThenFetchAJob(t *testing.T) {
 	}
 }
 
+func TestSubmitAListenBrainzPlaylist(t *testing.T) {
+	h := newServer(t, "")
+	const link = "https://listenbrainz.org/playlist/8c0f982c-099b-449f-8f50-bee0291b1041"
+	code, j, _ := call(t, h, "POST", "/api/jobs", `{"url":"`+link+`/"}`)
+	if code != http.StatusAccepted || j["status"] != "queued" || j["url"] != link {
+		t.Fatalf("submit: %d %v", code, j)
+	}
+	if code, m, _ := call(t, h, "POST", "/api/jobs", `{"url":"https://listenbrainz.org/user/listener/"}`); code != http.StatusBadRequest || m["error"] == nil {
+		t.Errorf("a user page: %d %v", code, m)
+	}
+}
+
 func TestListJobs(t *testing.T) {
 	h := newServer(t, "")
 	call(t, h, "POST", "/api/jobs", `{"url":"`+plink+`"}`)

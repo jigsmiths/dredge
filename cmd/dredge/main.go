@@ -16,8 +16,10 @@ import (
 	"github.com/jigsmiths/dredge/internal/db"
 	"github.com/jigsmiths/dredge/internal/download"
 	"github.com/jigsmiths/dredge/internal/library"
+	"github.com/jigsmiths/dredge/internal/listenbrainz"
 	"github.com/jigsmiths/dredge/internal/monochrome"
 	"github.com/jigsmiths/dredge/internal/resolve"
+	"github.com/jigsmiths/dredge/internal/source"
 	"github.com/jigsmiths/dredge/internal/spotify"
 )
 
@@ -25,12 +27,14 @@ var version = "dev"
 
 const usage = `usage: dredge <command> [flags]
 
-  resolve <spotify-link>  list what is in the library and what is needed
-  get <spotify-link>      download what is needed
+  resolve <link>          list what is in the library and what is needed
+  get <link>              download what is needed
   search <words>          find a track by name; --get N downloads result N
   scan                    index the music library
   serve                   run the HTTP server
   version
+
+a link is a Spotify playlist, album or track, or a ListenBrainz playlist
 
 flags (resolve, get, scan):
   --music DIR         library root (env MUSIC_DIR)
@@ -47,13 +51,14 @@ type fetcher interface {
 
 // deps is everything a command needs from the outside world.
 type deps struct {
-	spotify fetcher
-	search  resolve.Searcher
-	details resolve.Detailer
-	source  download.Source
-	index   *library.Index
-	conn    *sql.DB
-	close   func()
+	spotify      fetcher
+	listenbrainz source.ListenBrainzFetcher
+	search       resolve.Searcher
+	details      resolve.Detailer
+	source       download.Source
+	index        *library.Index
+	conn         *sql.DB
+	close        func()
 }
 
 type env struct {
@@ -77,13 +82,14 @@ func openReal(cfg *config.Config) (*deps, error) {
 	}
 	mono := monochrome.New("", "", nil)
 	return &deps{
-		spotify: spotify.New("", "", nil),
-		search:  mono,
-		details: mono,
-		source:  mono,
-		index:   library.NewIndex(conn),
-		conn:    conn,
-		close:   func() { _ = conn.Close() },
+		spotify:      spotify.New("", "", nil),
+		listenbrainz: listenbrainz.New("", nil),
+		search:       mono,
+		details:      mono,
+		source:       mono,
+		index:        library.NewIndex(conn),
+		conn:         conn,
+		close:        func() { _ = conn.Close() },
 	}, nil
 }
 

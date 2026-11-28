@@ -85,6 +85,7 @@ type rig struct {
 	t       *testing.T
 	root    string
 	spot    *fakeSpotify
+	lb      *fakeListenBrainz
 	search  *fakeSearch
 	src     *fakeSource
 	details resolve.Detailer
@@ -111,6 +112,7 @@ func newRig(t *testing.T) *rig {
 		albumID: {Kind: spotify.KindAlbum, Name: "Little Queen", Tracks: []track.Track{tr("Barracuda", "Heart", 261495)}},
 		trackID: {Kind: spotify.KindTrack, Name: "Barracuda", Tracks: []track.Track{tr("Barracuda", "Heart", 261495)}},
 	}}
+	r.lb = weekly()
 	r.search = &fakeSearch{results: map[string][]match.Candidate{
 		"Heart barracuda": {cand("USSM10009075", "Barracuda", "Heart", 262000)},
 	}}
@@ -127,7 +129,7 @@ func newRig(t *testing.T) *rig {
 		out: &r.out, err: &r.errw,
 		cfg: &config.Config{MusicDir: r.root, SinglesDir: "Singles", Workers: 2, DBPath: "unused"},
 		open: func(*config.Config) (*deps, error) {
-			return &deps{spotify: r.spot, search: r.search, source: r.src, details: r.details, index: idx, close: func() {}}, nil
+			return &deps{spotify: r.spot, listenbrainz: r.lb, search: r.search, source: r.src, details: r.details, index: idx, close: func() {}}, nil
 		},
 	}
 	return r
@@ -370,7 +372,7 @@ func TestUsageErrors(t *testing.T) {
 		"get without link":  {[]string{"get"}, "link"},
 		"resolve no link":   {[]string{"resolve"}, "link"},
 		"two links":         {[]string{"get", "a", "b"}, "one link"},
-		"not a spotify url": {[]string{"get", "Heart - Barracuda"}, "not a spotify link"},
+		"not a spotify url": {[]string{"get", "Heart - Barracuda"}, "not a spotify or listenbrainz link"},
 		"artist link":       {[]string{"get", "https://open.spotify.com/artist/5PlfkPxwCpRRWQJBxCa0By"}, "not supported"},
 		"bad workers":       {[]string{"get", "--workers", "0", link("track", trackID)}, "workers"},
 		"bad attempts":      {[]string{"get", "--attempts", "0", link("track", trackID)}, "attempts"},

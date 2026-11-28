@@ -136,7 +136,7 @@
     refresh();
   }
 
-  const label = (j: Job) => j.name || j.url.replace("https://open.spotify.com/", "");
+  const label = (j: Job) => j.name || j.url.replace(/^https:\/\/(open\.spotify\.com|listenbrainz\.org)\//, "");
   const c = (j: Job, k: string) => j.counts[k] ?? 0;
   const finished = (j: Job) => j.total - c(j, "pending") - c(j, "downloading");
   const problems = (j: Job) =>
@@ -169,7 +169,7 @@
     <JobDetail id={selected} />
   {:else}
     <form class="row" onsubmit={go}>
-      <input placeholder="Search for a song, or paste a Spotify link" bind:value={link} required />
+      <input placeholder="Search for a song, or paste a Spotify or ListenBrainz link" bind:value={link} required />
       <button disabled={busy}>{isLink(link) ? "Download" : "Search"}</button>
     </form>
     {#if error}<p class="error">{error}</p>{/if}

@@ -115,6 +115,7 @@ type rig struct {
 	t      *testing.T
 	root   string
 	spot   *fakeSpotify
+	lb     *fakeListenBrainz
 	src    *fakeSource
 	search *fakeSearch
 	m      *Manager
@@ -136,13 +137,14 @@ func newRig(t *testing.T) *rig {
 		}},
 		plID2: {Kind: spotify.KindPlaylist, Name: "Second", Tracks: []track.Track{tr("Barracuda", "Heart")}},
 	}}
+	r.lb = &fakeListenBrainz{}
 	r.search = &fakeSearch{results: map[string][]match.Candidate{
 		"Heart barracuda": {cand("ISRC1", "Barracuda", "Heart")},
 		"Muse uprising":   {cand("ISRC2", "Uprising", "Muse")},
 	}}
 	r.src = &fakeSource{stocked: map[string]bool{"ISRC1": true}}
 	r.m = NewManager(NewStore(conn), Deps{
-		Spotify: r.spot, Search: r.search, Source: r.src, Library: library.NewIndex(conn),
+		Spotify: r.spot, ListenBrainz: r.lb, Search: r.search, Source: r.src, Library: library.NewIndex(conn),
 		Layout:  library.Layout{Root: root, SinglesDir: "Singles"},
 		Workers: 2, Attempts: 1, Poll: 20 * time.Millisecond,
 	})

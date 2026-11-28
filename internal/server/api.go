@@ -148,7 +148,7 @@ func (a *api) submit(w http.ResponseWriter, r *http.Request) {
 		Artists []string `json:"artists"`
 	}
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<16)).Decode(&body); err != nil || (body.URL == "") == (body.ISRC == "") {
-		writeError(w, http.StatusBadRequest, `expected {"url": "<spotify link>"} or {"isrc", "title", "artists"}`)
+		writeError(w, http.StatusBadRequest, `expected {"url": "<spotify or listenbrainz link>"} or {"isrc", "title", "artists"}`)
 		return
 	}
 	var j jobs.Job

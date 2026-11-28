@@ -55,7 +55,7 @@ func serve(ctx context.Context, e *env) error {
 
 	layout := library.Layout{Root: cfg.MusicDir, SinglesDir: cfg.SinglesDir}
 	deps := jobs.Deps{
-		Spotify: d.spotify, Search: d.search, Source: d.source, Library: d.index, Details: d.details,
+		Spotify: d.spotify, ListenBrainz: d.listenbrainz, Search: d.search, Source: d.source, Library: d.index, Details: d.details,
 		Lookup: deezer.New("", nil),
 		Layout: layout, Workers: cfg.Workers, WantEvery: cfg.WantEvery,
 	}
