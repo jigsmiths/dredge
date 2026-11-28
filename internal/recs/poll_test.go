@@ -1,0 +1,159 @@
+package recs
+
+import (
+	"context"
+	"errors"
+	"testing"
+	"time"
+
+	"github.com/jigsmiths/dredge/internal/jobs"
+	"github.com/jigsmiths/dredge/internal/listenbrainz"
+)
+
+const (
+	week1  = "8c0f982c-099b-449f-8f50-bee0291b1041"
+	week1b = "63a24c62-adb4-47a8-ae8d-5ea0a2e48de9"
+)
+
+func day(n int) time.Time { return time.Date(2026, 11, n, 14, 0, 0, 0, time.UTC) }
+
+func summary(id, patch string, date time.Time) listenbrainz.Summary {
+	return listenbrainz.Summary{ID: id, Name: patch + " for a listener", Patch: patch, Date: date}
+}
+
+func (r *rig) poll() {
+	r.t.Helper()
+	if err := r.s.Poll(context.Background()); err != nil {
+		r.t.Fatal(err)
+	}
+}
+
+func (r *rig) queued() []jobs.Job {
+	r.t.Helper()
+	js, err := r.jobs.List(context.Background(), "")
+	if err != nil {
+		r.t.Fatal(err)
+	}
+	return js
+}
+
+func (r *rig) offer(user string, ss ...listenbrainz.Summary) {
+	r.lb.mu.Lock()
+	r.lb.lists[user] = ss
+	r.lb.mu.Unlock()
+}
+
+func TestPollQueuesTheNewestFollowedPlaylistAsARecommendation(t *testing.T) {
+	r := newRig(t)
+	u := r.user("alice")
+	// two of one type in a week happens; the later one counts
+	r.offer("alice-lb",
+		summary("4ff4424b-557f-4cfc-be9e-9d5ecac87cf6", "daily-jams", day(27)),
+		summary(week1, "weekly-exploration", day(22)),
+		summary(week1b, "weekly-exploration", day(21)),
+		summary("961961af-11f1-41d4-82f2-4f35a60834ea", "weekly-jams", day(22)),
+	)
+	r.poll()
+
+	js := r.queued()
+	if len(js) != 1 || js[0].URL != listenbrainz.URL(week1) || js[0].Origin != jobs.Recommendation {
+		t.Fatalf("jobs = %+v, want one recommendation job for the newest weekly exploration", js)
+	}
+	cs, _ := r.s.Currents(context.Background())
+	if len(cs) != 1 || cs[0].UserID != u.ID || cs[0].Patch != "weekly-exploration" || cs[0].Playlist != listenbrainz.URL(week1) {
+		t.Errorf("current = %+v", cs)
+	}
+
+	r.poll()
+	if js := r.queued(); len(js) != 1 {
+		t.Errorf("a second look queued again: %+v", js)
+	}
+}
+
+func TestPollMovesOnToNextWeekAndKeepsTheNavidromePlaylist(t *testing.T) {
+	r := newRig(t)
+	u := r.user("alice")
+	r.current(u, listenbrainz.URL(week1b), barracuda)
+	r.nd.index(barracuda)
+	r.sync()
+	before, _ := r.s.Currents(context.Background())
+
+	r.offer("alice-lb", summary(week1, "weekly-exploration", day(22)), summary(week1b, "weekly-exploration", day(15)))
+	r.poll()
+	cs, _ := r.s.Currents(context.Background())
+	if len(cs) != 1 || cs[0].Playlist != listenbrainz.URL(week1) || cs[0].NavidromeID != before[0].NavidromeID || cs[0].NavidromeID == "" {
+		t.Errorf("current = %+v, want the new week on the same Navidrome playlist %q", cs, before[0].NavidromeID)
+	}
+	if js := r.queued(); len(js) != 1 || js[0].URL != listenbrainz.URL(week1) {
+		t.Errorf("jobs = %+v", js)
+	}
+}
+
+func TestPollFollowsEachTypeTheUserChose(t *testing.T) {
+	r := newRig(t)
+	u := r.user("alice")
+	if _, err := r.s.SaveUser(context.Background(), UserInput{ID: u.ID, NavidromeUser: "alice", ListenBrainzUser: "alice-lb", Follow: []string{"weekly-jams", "daily-jams"}}); err != nil {
+		t.Fatal(err)
+	}
+	r.offer("alice-lb",
+		summary("4ff4424b-557f-4cfc-be9e-9d5ecac87cf6", "daily-jams", day(27)),
+		summary(week1, "weekly-exploration", day(22)),
+		summary("961961af-11f1-41d4-82f2-4f35a60834ea", "weekly-jams", day(22)),
+	)
+	r.poll()
+	if js := r.queued(); len(js) != 2 {
+		t.Errorf("jobs = %+v, want the daily and the weekly jams", js)
+	}
+}
+
+func TestPollQueuesAgainWhenAPlaylistNeverGotItsTracks(t *testing.T) {
+	r := newRig(t)
+	r.user("alice")
+	r.offer("alice-lb", summary(week1, "weekly-exploration", day(22)))
+	r.poll()
+	// the job failed and was removed, so the playlist has no members
+	j := r.queued()[0]
+	if err := r.jobs.SetStatus(context.Background(), j.ID, jobs.Failed, "listenbrainz was down"); err != nil {
+		t.Fatal(err)
+	}
+	r.poll()
+	if js := r.queued(); len(js) != 2 || js[0].Status != jobs.Queued {
+		t.Errorf("jobs = %+v, want it queued again", js)
+	}
+}
+
+func TestPollCarriesOnWhenOneListenerFails(t *testing.T) {
+	r := newRig(t)
+	r.user("alice")
+	r.user("bob")
+	r.lb.mu.Lock()
+	delete(r.lb.lists, "alice-lb")
+	r.lb.lists["bob-lb"] = []listenbrainz.Summary{summary(week1, "weekly-exploration", day(22))}
+	r.lb.mu.Unlock()
+	if err := r.s.Poll(context.Background()); !errors.Is(err, listenbrainz.ErrNoUser) {
+		t.Errorf("err = %v, want alice's failure reported", err)
+	}
+	if js := r.queued(); len(js) != 1 {
+		t.Errorf("jobs = %+v, want bob's playlist queued", js)
+	}
+}
+
+func TestRunPollsOnTheStoredIntervalAndWhenAsked(t *testing.T) {
+	r := newRig(t)
+	r.user("alice")
+	now := time.Date(2026, 11, 28, 12, 0, 0, 0, time.UTC)
+	if r.s.pollDue(context.Background(), now) != true {
+		t.Error("a first look is always due")
+	}
+	r.poll()
+	if r.s.pollDue(context.Background(), time.Now().Add(time.Hour)) {
+		t.Error("due again after an hour, with a 6h interval")
+	}
+	if !r.s.pollDue(context.Background(), time.Now().Add(7*time.Hour)) {
+		t.Error("not due after 7 hours")
+	}
+	r.s.CheckNow()
+	if !r.s.pollDue(context.Background(), time.Now()) {
+		t.Error("not due after being asked to check now")
+	}
+}

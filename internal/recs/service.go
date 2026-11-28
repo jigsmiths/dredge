@@ -51,6 +51,7 @@ type Service struct {
 
 	mu    sync.Mutex
 	songs map[string]string // library path to Navidrome song id
+	force bool              // ask ListenBrainz on the next round, whatever the interval
 	kick  chan struct{}
 }
 
@@ -327,6 +328,11 @@ func (s *Service) Run(ctx context.Context) {
 func (s *Service) round(ctx context.Context) {
 	if s.Ready() != "" {
 		return
+	}
+	if s.pollDue(ctx, time.Now()) {
+		if err := s.Poll(ctx); err != nil && ctx.Err() == nil {
+			slog.Warn("looking for new recommendation playlists", "err", err)
+		}
 	}
 	if err := s.Sync(ctx); err != nil && ctx.Err() == nil {
 		slog.Warn("syncing recommendation playlists", "err", err)
