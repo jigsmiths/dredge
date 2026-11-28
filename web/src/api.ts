@@ -41,6 +41,19 @@ export type Wanted = {
 
 export type Hit ={ isrc: string; title: string; artists: string[]; duration_ms: number };
 
+export type RecUser = { id: number; navidrome_user: string; listenbrainz_user: string; follow: string[] };
+
+export type RecUserInput = {
+  navidrome_user: string;
+  navidrome_password: string;
+  listenbrainz_user: string;
+  follow: string[];
+};
+
+export type RecSettings = { grace_days: number; dry_run: boolean; check_interval: string };
+
+export type RecConfig = { ready: string; types: string[]; settings: RecSettings; users: RecUser[] };
+
 export class Unauthorized extends Error {}
 
 const keyName = "dredge-api-key";
@@ -81,6 +94,11 @@ export const api = {
   want: (title: string, artist: string) => call<void>("POST", "/wanted", { title, artists: [artist] }),
   checkWanted: () => call<void>("POST", "/wanted/check"),
   unwant: (id: number) => call<void>("DELETE", `/wanted/${id}`),
+  recs: () => call<RecConfig>("GET", "/recs/settings"),
+  saveRecSettings: (s: RecSettings) => call<RecSettings>("PUT", "/recs/settings", s),
+  saveRecUser: (u: RecUserInput, id?: number) =>
+    id ? call<RecUser>("PUT", `/recs/users/${id}`, u) : call<RecUser>("POST", "/recs/users", u),
+  removeRecUser: (id: number) => call<void>("DELETE", `/recs/users/${id}`),
 };
 
 export const active = (j: { status: string }) =>

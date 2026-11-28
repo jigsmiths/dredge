@@ -15,11 +15,13 @@ import (
 	"github.com/jigsmiths/dredge/internal/jobs"
 	"github.com/jigsmiths/dredge/internal/library"
 	"github.com/jigsmiths/dredge/internal/match"
+	"github.com/jigsmiths/dredge/internal/recs"
 	"github.com/jigsmiths/dredge/internal/resolve"
 )
 
 type Options struct {
 	Jobs   *jobs.Manager
+	Recs   *recs.Service // optional: recommendation playlists
 	Search resolve.Searcher
 	Scan   func(context.Context) (library.ScanStats, error)
 	APIKey string // when set, /api needs it in X-Api-Key
@@ -85,6 +87,9 @@ func (a *api) routes(r chi.Router) {
 	r.Delete("/wanted/{id}", a.unwant)
 	r.Get("/search", a.search)
 	r.Post("/scan", a.scan)
+	if a.Recs != nil {
+		r.Route("/recs", a.recsRoutes)
+	}
 }
 
 func (a *api) wanted(w http.ResponseWriter, r *http.Request) {

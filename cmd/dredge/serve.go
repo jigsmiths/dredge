@@ -11,6 +11,8 @@ import (
 	"github.com/jigsmiths/dredge/internal/deezer"
 	"github.com/jigsmiths/dredge/internal/jobs"
 	"github.com/jigsmiths/dredge/internal/library"
+	"github.com/jigsmiths/dredge/internal/navidrome"
+	"github.com/jigsmiths/dredge/internal/recs"
 	"github.com/jigsmiths/dredge/internal/server"
 	"github.com/jigsmiths/dredge/internal/slskd"
 )
@@ -77,10 +79,28 @@ func serve(ctx context.Context, e *env) error {
 	}()
 	defer func() { stopJobs(); <-jobsDone }()
 
+	recOpt := recs.Options{
+		DB: d.conn, Jobs: mgr, ListenBrainz: d.listeners, Secret: cfg.SecretKey, Open: cfg.APIKey == "", Layout: layout,
+	}
+	if cfg.NavidromeURL != "" {
+		nd := navidrome.New(cfg.NavidromeURL, nil)
+		recOpt.Login = func(ctx context.Context, user, password string) (recs.Session, error) {
+			return nd.Login(ctx, user, password)
+		}
+	}
+	rec := recs.New(recOpt)
+	if why := rec.Ready(); why != "" {
+		slog.Info("recommendation playlists are off", "to turn them on", why)
+	}
+	recsDone := make(chan struct{})
+	go func() { defer close(recsDone); rec.Run(runCtx) }()
+	defer func() { stopJobs(); <-recsDone }()
+
 	srv := &http.Server{
 		Addr: ":" + cfg.Port,
 		Handler: server.New(server.Options{
 			Jobs:    mgr,
+			Recs:    rec,
 			Search:  d.search,
 			APIKey:  cfg.APIKey,
 			Version: version,

@@ -3,6 +3,7 @@ package listenbrainz
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -129,9 +130,65 @@ type jspf struct {
 	} `json:"playlist"`
 }
 
+var (
+	ErrNoUser   = errors.New("listenbrainz: no such user")
+	errNotFound = errors.New("listenbrainz: not found")
+)
+
+// Summary is a playlist as a listing shows it, without its tracks.
+type Summary struct {
+	ID    string
+	Name  string
+	Patch string // what made it, such as weekly-exploration
+	Date  time.Time
+}
+
+// CreatedFor lists the newest playlists ListenBrainz made for a user, newest first.
+func (c *Client) CreatedFor(ctx context.Context, user string) ([]Summary, error) {
+	var doc struct {
+		Playlists []struct {
+			Playlist struct {
+				Identifier string    `json:"identifier"`
+				Title      string    `json:"title"`
+				Date       time.Time `json:"date"`
+				Extension  map[string]struct {
+					AdditionalMetadata struct {
+						AlgorithmMetadata struct {
+							SourcePatch string `json:"source_patch"`
+						} `json:"algorithm_metadata"`
+					} `json:"additional_metadata"`
+				} `json:"extension"`
+			} `json:"playlist"`
+		} `json:"playlists"`
+	}
+	err := c.get(ctx, "/1/user/"+url.PathEscape(user)+"/playlists/createdfor?count=25", &doc)
+	if errors.Is(err, errNotFound) {
+		return nil, ErrNoUser
+	}
+	if err != nil {
+		return nil, err
+	}
+	var out []Summary
+	for _, p := range doc.Playlists {
+		id, err := ParseURL(p.Playlist.Identifier)
+		if err != nil {
+			continue
+		}
+		out = append(out, Summary{
+			ID: id, Name: p.Playlist.Title, Date: p.Playlist.Date,
+			Patch: p.Playlist.Extension[playlistExt].AdditionalMetadata.AlgorithmMetadata.SourcePatch,
+		})
+	}
+	return out, nil
+}
+
 func (c *Client) Playlist(ctx context.Context, id string) (*Playlist, error) {
 	var doc jspf
-	if err := c.get(ctx, "/1/playlist/"+url.PathEscape(id), &doc); err != nil {
+	err := c.get(ctx, "/1/playlist/"+url.PathEscape(id), &doc)
+	if errors.Is(err, errNotFound) {
+		return nil, errors.New("listenbrainz: playlist not found; a private playlist cannot be read")
+	}
+	if err != nil {
 		return nil, err
 	}
 	p := doc.Playlist
@@ -193,14 +250,14 @@ func (c *Client) try(ctx context.Context, path string, out any) (retry bool, wai
 	defer func() { _ = resp.Body.Close() }()
 	switch {
 	case resp.StatusCode == http.StatusNotFound:
-		return false, 0, fmt.Errorf("listenbrainz: playlist not found; a private playlist cannot be read")
+		return false, 0, errNotFound
 	case httpretry.Transient(resp.StatusCode):
 		return true, httpretry.Wait(resp, time.Second), fmt.Errorf("listenbrainz: status %d", resp.StatusCode)
 	case resp.StatusCode != http.StatusOK:
 		return false, 0, fmt.Errorf("listenbrainz: status %d", resp.StatusCode)
 	}
 	if err := json.NewDecoder(io.LimitReader(resp.Body, maxBody)).Decode(out); err != nil {
-		return false, 0, fmt.Errorf("listenbrainz: reading the playlist: %w", err)
+		return false, 0, fmt.Errorf("listenbrainz: reading the reply: %w", err)
 	}
 	return false, 0, nil
 }

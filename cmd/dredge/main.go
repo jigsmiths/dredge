@@ -18,6 +18,7 @@ import (
 	"github.com/jigsmiths/dredge/internal/library"
 	"github.com/jigsmiths/dredge/internal/listenbrainz"
 	"github.com/jigsmiths/dredge/internal/monochrome"
+	"github.com/jigsmiths/dredge/internal/recs"
 	"github.com/jigsmiths/dredge/internal/resolve"
 	"github.com/jigsmiths/dredge/internal/source"
 	"github.com/jigsmiths/dredge/internal/spotify"
@@ -53,6 +54,7 @@ type fetcher interface {
 type deps struct {
 	spotify      fetcher
 	listenbrainz source.ListenBrainzFetcher
+	listeners    recs.ListenBrainz
 	search       resolve.Searcher
 	details      resolve.Detailer
 	source       download.Source
@@ -81,9 +83,11 @@ func openReal(cfg *config.Config) (*deps, error) {
 		return nil, fmt.Errorf("opening %s: %w", cfg.DBPath, err)
 	}
 	mono := monochrome.New("", "", nil)
+	lb := listenbrainz.New("", nil)
 	return &deps{
 		spotify:      spotify.New("", "", nil),
-		listenbrainz: listenbrainz.New("", nil),
+		listenbrainz: lb,
+		listeners:    lb,
 		search:       mono,
 		details:      mono,
 		source:       mono,

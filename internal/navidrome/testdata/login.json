@@ -1,0 +1,9 @@
+{
+  "id": "6EfV8zcTpWe4UO8vu9IRe9",
+  "isAdmin": false,
+  "name": "alice",
+  "username": "alice",
+  "subsonicSalt": "SALT",
+  "subsonicToken": "SUBTOKEN",
+  "token": "TOKEN"
+}

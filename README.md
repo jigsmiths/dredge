@@ -32,6 +32,8 @@ Flags: `--music DIR`, `--singles-dir NAME`, `--workers N`, `--attempts N`, `--db
 | `DREDGE_SLSKD_URL` | unset | slskd address, to look for wanted tracks on Soulseek |
 | `DREDGE_SLSKD_API_KEY` | unset | slskd API key |
 | `DREDGE_SLSKD_DIR` | unset | slskd's downloads folder, as dredge sees it |
+| `DREDGE_NAVIDROME_URL` | unset | Navidrome address, for recommendation playlists |
+| `DREDGE_SECRET_KEY` | unset | any long random text; encrypts the Navidrome passwords dredge stores |
 | `DB_PATH` | per-user config dir | index database (the image sets `/data/dredge.db`) |
 
 ## The library
@@ -64,6 +66,11 @@ Files are written 0644 in 0755 folders. Run as the user that owns the library (u
 | `POST /api/wanted/check` | look for every wanted track now; 202 |
 | `DELETE /api/wanted/{id}` | stop looking for a track |
 | `POST /api/scan` | re-index the library |
+| `GET /api/recs/settings` | recommendation users and settings, and `ready`: what is still missing, empty when nothing |
+| `PUT /api/recs/settings` | `{"grace_days", "dry_run", "check_interval"}` |
+| `POST /api/recs/users` | `{"navidrome_user", "navidrome_password", "listenbrainz_user", "follow"}`; 201, or 400 when Navidrome refuses the login or ListenBrainz does not know the user |
+| `PUT /api/recs/users/{id}` | the same; an empty password keeps the stored one |
+| `DELETE /api/recs/users/{id}` | forget a user; their Navidrome playlist is left alone |
 | `GET /health` | liveness |
 
 Job statuses are `queued`, `resolving`, `running`, `done`, `partial` (finished, but a track failed; retry it), `failed` (the link could not be fetched) and `cancelled`. Track statuses are `pending`, `downloading`, `done`, `have`, `duplicate`, `not_stocked`, `lossy_only` (Monochrome only has it as AAC), `no_match`, `ambiguous` and `failed`. A `done` job can still hold tracks that were not fetched, such as `no_match`; the counts say how many.
@@ -75,6 +82,12 @@ A job or wanted track with `"origin": "recommendation"` is there for a recommend
 With the three `DREDGE_SLSKD_` settings, a wanted track the catalogue still lacks is looked for on Soulseek through [slskd](https://github.com/slskd/slskd), as a job of its own. Only a track with a known length goes (ListenBrainz does not know the length of every track): a FLAC qualifies when its length is within 5s, the file name is the title and an artist is in its path, and slskd reports 16 or 24 bit at 44.1kHz or more when it says. Users with a free slot are asked first, up to three. The file is checked for its real length, tagged from the wanted entry and filed as a single; slskd's copy is removed. dredge must be able to read and delete files in `DREDGE_SLSKD_DIR`. Soulseek files carry no ISRC, so a file converted from a lossy one can still pass.
 
 With `DREDGE_API_KEY` set, send `X-Api-Key` on `/api` calls; the web page asks for it once. `/health` and the page itself stay open. Without a key every `/api` route is open, so keep dredge behind your own auth or on a private network. `serve` refuses to start if the music dir does not exist.
+
+## Recommendations
+
+With `DREDGE_NAVIDROME_URL`, `DREDGE_SECRET_KEY` and `DREDGE_API_KEY` set, the recommendations page (linked at the top of the web page) takes Navidrome users. Each has a Navidrome username and password, a ListenBrainz username and the playlist types to follow: `weekly-exploration`, `weekly-jams` or `daily-jams`. Saving logs in to Navidrome and looks the listener up on ListenBrainz first, so a typo is refused. The password is stored encrypted and no API returns it. Without `DREDGE_API_KEY` users cannot be saved, as anyone could then change them.
+
+For each user and type, dredge keeps one public Navidrome playlist, owned by that user and named like `Weekly Exploration (barend)`. Every five minutes it sets the playlist to the tracks of the current recommendation that Navidrome has indexed, so tracks that arrive later from the wanted list are added on a later round. dredge cannot start a Navidrome scan, as that needs an admin, so a new file shows up after Navidrome's own scan. The playlist is found again by its id: renaming it in Navidrome is fine. dredge and Navidrome must see the library under the same root folder.
 
 ## How it works
 
