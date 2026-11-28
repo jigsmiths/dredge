@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"database/sql"
 	"errors"
 	"io"
 	"os"
@@ -89,6 +90,7 @@ type rig struct {
 	search  *fakeSearch
 	src     *fakeSource
 	details resolve.Detailer
+	conn    *sql.DB
 	out     bytes.Buffer
 	errw    bytes.Buffer
 	e       *env
@@ -124,12 +126,13 @@ func newRig(t *testing.T) *rig {
 	}
 	t.Cleanup(func() { _ = conn.Close() })
 	idx := library.NewIndex(conn)
+	r.conn = conn
 
 	r.e = &env{
 		out: &r.out, err: &r.errw,
 		cfg: &config.Config{MusicDir: r.root, SinglesDir: "Singles", Workers: 2, DBPath: "unused"},
 		open: func(*config.Config) (*deps, error) {
-			return &deps{spotify: r.spot, listenbrainz: r.lb, search: r.search, source: r.src, details: r.details, index: idx, close: func() {}}, nil
+			return &deps{spotify: r.spot, listenbrainz: r.lb, search: r.search, source: r.src, details: r.details, index: idx, conn: conn, close: func() {}}, nil
 		},
 	}
 	return r

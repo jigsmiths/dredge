@@ -50,6 +50,7 @@ type Job struct {
 	URL        string              `json:"url"`
 	Kind       string              `json:"kind"`
 	Name       string              `json:"name"`
+	Origin     Origin              `json:"origin,omitempty"`
 	Status     Status              `json:"status"`
 	Error      string              `json:"error,omitempty"`
 	CreatedAt  time.Time           `json:"created_at"`
@@ -57,6 +58,8 @@ type Job struct {
 	FinishedAt *time.Time          `json:"finished_at,omitempty"`
 	Total      int                 `json:"total"`
 	Counts     map[TrackStatus]int `json:"counts"` // tracks per status
+
+	wantedKey string // the wanted entry a picked track job fetches
 }
 
 type Track struct {
@@ -89,7 +92,7 @@ func ptr(n sql.NullInt64) *time.Time {
 	return &t
 }
 
-const jobCols = `id, url, kind, name, status, error, created_at, started_at, finished_at`
+const jobCols = `id, url, kind, name, origin, wanted_key, status, error, created_at, started_at, finished_at`
 
 type scanner interface{ Scan(...any) error }
 
@@ -97,7 +100,7 @@ func scanJob(r scanner) (Job, error) {
 	var j Job
 	var created int64
 	var started, finished sql.NullInt64
-	if err := r.Scan(&j.ID, &j.URL, &j.Kind, &j.Name, &j.Status, &j.Error, &created, &started, &finished); err != nil {
+	if err := r.Scan(&j.ID, &j.URL, &j.Kind, &j.Name, &j.Origin, &j.wantedKey, &j.Status, &j.Error, &created, &started, &finished); err != nil {
 		return Job{}, err
 	}
 	j.CreatedAt, j.StartedAt, j.FinishedAt = time.Unix(created, 0), ptr(started), ptr(finished)
@@ -109,10 +112,13 @@ func scanJob(r scanner) (Job, error) {
 type Seed struct {
 	Kind, Name string
 	Tracks     []Track
+	WantedKey  string // the wanted entry the job fetches, if it came from one
 }
 
 // Create queues url, or returns the active job for it. created is false then.
-func (s *Store) Create(ctx context.Context, url string, seed *Seed) (j Job, created bool, err error) {
+// An active job for a recommendation loses that origin when someone asks for
+// the same thing.
+func (s *Store) Create(ctx context.Context, url string, origin Origin, seed *Seed) (j Job, created bool, err error) {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return Job{}, false, err
@@ -122,16 +128,23 @@ func (s *Store) Create(ctx context.Context, url string, seed *Seed) (j Job, crea
 	row := tx.QueryRowContext(ctx, `SELECT `+jobCols+` FROM jobs
 		WHERE url = ? AND status IN ('queued','resolving','running') ORDER BY id LIMIT 1`, url)
 	if j, err = scanJob(row); err == nil {
-		return j, false, nil
+		if origin != "" || j.Origin == "" {
+			return j, false, nil
+		}
+		if _, err := tx.ExecContext(ctx, `UPDATE jobs SET origin = '' WHERE id = ?`, j.ID); err != nil {
+			return Job{}, false, err
+		}
+		j.Origin = ""
+		return j, false, tx.Commit()
 	} else if !errors.Is(err, sql.ErrNoRows) {
 		return Job{}, false, err
 	}
-	var kind, name string
+	var kind, name, key string
 	if seed != nil {
-		kind, name = seed.Kind, seed.Name
+		kind, name, key = seed.Kind, seed.Name, seed.WantedKey
 	}
-	res, err := tx.ExecContext(ctx, `INSERT INTO jobs (url, kind, name, status, created_at) VALUES (?, ?, ?, ?, ?)`,
-		url, kind, name, Queued, unix(time.Now()))
+	res, err := tx.ExecContext(ctx, `INSERT INTO jobs (url, kind, name, origin, wanted_key, status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+		url, kind, name, origin, key, Queued, unix(time.Now()))
 	if err != nil {
 		return Job{}, false, err
 	}

@@ -18,14 +18,18 @@ const (
 )
 
 type fakeListenBrainz struct {
-	mu   sync.Mutex
-	seen []string
+	mu     sync.Mutex
+	seen   []string
+	tracks []track.Track // instead of the usual three
 }
 
 func (f *fakeListenBrainz) Playlist(_ context.Context, id string) (*listenbrainz.Playlist, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.seen = append(f.seen, id)
+	if f.tracks != nil {
+		return &listenbrainz.Playlist{ID: id, Name: "Weekly Exploration", Tracks: f.tracks}, nil
+	}
 	return &listenbrainz.Playlist{ID: id, Name: "Weekly Exploration", Patch: "weekly-exploration", Tracks: []track.Track{
 		tr("Barracuda", "Heart"), tr("Uprising", "Muse"),
 		{Title: "Unknown", Artists: []string{"Nobody"}, SourceID: "54b667a5-2141-4a03-8480-1fc47c08a5c7"},
@@ -70,7 +74,6 @@ func TestAListenBrainzPlaylistJobDownloadsAndWantsTheRest(t *testing.T) {
 	if len(ws) != 2 || ws["Uprising"].Reason != "not stocked" {
 		t.Fatalf("wanted = %+v, want Unknown and Uprising", ws)
 	}
-	// ListenBrainz did not know this one's length, so Soulseek cannot check a file for it
 	if w := ws["Unknown"]; w.DurationMS != 0 || w.SourceID != "54b667a5-2141-4a03-8480-1fc47c08a5c7" {
 		t.Errorf("Unknown = %+v", w)
 	}

@@ -22,13 +22,13 @@ func TestParse(t *testing.T) {
 		want    Ref
 		wantURL string
 	}{
-		{"https://open.spotify.com/intl-de/playlist/" + spotifyID + "?si=x", Ref{Spotify, spotify.KindPlaylist, spotifyID}, "https://open.spotify.com/playlist/" + spotifyID},
-		{"spotify:album:" + spotifyID, Ref{Spotify, spotify.KindAlbum, spotifyID}, "https://open.spotify.com/album/" + spotifyID},
-		{" https://listenbrainz.org/playlist/" + strings.ToUpper(mbid) + "/ ", Ref{ListenBrainz, spotify.KindPlaylist, mbid}, "https://listenbrainz.org/playlist/" + mbid},
+		{"https://open.spotify.com/intl-de/playlist/" + spotifyID + "?si=x", Ref{Spotify, Playlist, spotifyID}, "https://open.spotify.com/playlist/" + spotifyID},
+		{"spotify:album:" + spotifyID, Ref{Spotify, Album, spotifyID}, "https://open.spotify.com/album/" + spotifyID},
+		{" https://listenbrainz.org/playlist/" + strings.ToUpper(mbid) + "/ ", Ref{ListenBrainz, Playlist, mbid}, "https://listenbrainz.org/playlist/" + mbid},
 	} {
 		got, err := Parse(c.in)
-		if err != nil || got != c.want || got.URL() != c.wantURL {
-			t.Errorf("Parse(%q) = %+v (%s), %v; want %+v (%s)", c.in, got, got.URL(), err, c.want, c.wantURL)
+		if err != nil || got != c.want || got.Canonical() != c.wantURL {
+			t.Errorf("Parse(%q) = %+v (%s), %v; want %+v (%s)", c.in, got, got.Canonical(), err, c.want, c.wantURL)
 		}
 	}
 	for _, in := range []string{"", "https://example.com/x", "https://listenbrainz.org/user/listener", "https://open.spotify.com/artist/" + spotifyID} {
@@ -52,19 +52,19 @@ func (fakeListenBrainz) Playlist(_ context.Context, id string) (*listenbrainz.Pl
 
 func TestFetch(t *testing.T) {
 	f := Fetchers{Spotify: fakeSpotify{}, ListenBrainz: fakeListenBrainz{}}
-	got, err := f.Fetch(context.Background(), Ref{Spotify, spotify.KindAlbum, spotifyID})
-	if err != nil || got.Kind != spotify.KindAlbum || got.Name != "from spotify "+spotifyID {
+	got, err := f.Fetch(context.Background(), Ref{Spotify, Album, spotifyID})
+	if err != nil || got.Kind != Album || got.Name != "from spotify "+spotifyID {
 		t.Errorf("spotify: %+v, %v", got, err)
 	}
-	got, err = f.Fetch(context.Background(), Ref{ListenBrainz, spotify.KindPlaylist, mbid})
-	want := &spotify.Collection{Kind: spotify.KindPlaylist, Name: "Weekly", Skipped: 1, Tracks: []track.Track{{Title: "T"}}}
+	got, err = f.Fetch(context.Background(), Ref{ListenBrainz, Playlist, mbid})
+	want := &Collection{Kind: Playlist, Name: "Weekly", Skipped: 1, Tracks: []track.Track{{Title: "T"}}}
 	if err != nil || !reflect.DeepEqual(got, want) {
 		t.Errorf("listenbrainz: %+v, %v", got, err)
 	}
 }
 
 func TestFetchWithoutAClient(t *testing.T) {
-	for _, ref := range []Ref{{Spotify, spotify.KindPlaylist, spotifyID}, {ListenBrainz, spotify.KindPlaylist, mbid}} {
+	for _, ref := range []Ref{{Spotify, Playlist, spotifyID}, {ListenBrainz, Playlist, mbid}} {
 		if _, err := (Fetchers{}).Fetch(context.Background(), ref); err == nil {
 			t.Errorf("%s: want an error when no client is set", ref.Service)
 		}

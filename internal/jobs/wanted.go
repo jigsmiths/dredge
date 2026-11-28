@@ -22,8 +22,11 @@ type Wanted struct {
 	ISRC       string     `json:"isrc,omitempty"`
 	SourceID   string     `json:"source_id,omitempty"`
 	Reason     string     `json:"reason,omitempty"`
+	Origin     Origin     `json:"origin,omitempty"`
 	AddedAt    time.Time  `json:"added_at"`
 	CheckedAt  *time.Time `json:"checked_at,omitempty"`
+
+	key string
 }
 
 func (w Wanted) Track() track.Track {
@@ -42,16 +45,23 @@ func wantedKey(t track.Track) string {
 
 // AddWanted keeps t to look for again. Adding it twice only updates the reason.
 func (s *Store) AddWanted(ctx context.Context, t track.Track, reason string) error {
-	_, err := s.db.ExecContext(ctx, `INSERT INTO wanted (key, title, artists, album, duration_ms, isrc, source_id, reason, added_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-		ON CONFLICT (key) DO UPDATE SET reason = excluded.reason`,
-		wantedKey(t), t.Title, strings.Join(t.Artists, "\n"), t.Album, t.DurationMS, t.ISRC, t.SourceID, reason, unix(time.Now()))
+	return s.addWanted(ctx, t, reason, "")
+}
+
+// addWanted records why t is wanted. Once someone has asked for a track, a
+// recommendation that lists it too does not make it a recommendation's again.
+func (s *Store) addWanted(ctx context.Context, t track.Track, reason string, origin Origin) error {
+	_, err := s.db.ExecContext(ctx, `INSERT INTO wanted (key, title, artists, album, duration_ms, isrc, source_id, reason, origin, added_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		ON CONFLICT (key) DO UPDATE SET reason = excluded.reason,
+			origin = CASE WHEN excluded.origin = '' THEN '' ELSE wanted.origin END`,
+		wantedKey(t), t.Title, strings.Join(t.Artists, "\n"), t.Album, t.DurationMS, t.ISRC, t.SourceID, reason, origin, unix(time.Now()))
 	return err
 }
 
 // ListWanted returns the wanted tracks, newest first.
 func (s *Store) ListWanted(ctx context.Context) ([]Wanted, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT id, title, artists, album, duration_ms, isrc, source_id, reason, added_at, checked_at
+	rows, err := s.db.QueryContext(ctx, `SELECT id, key, title, artists, album, duration_ms, isrc, source_id, reason, origin, added_at, checked_at
 		FROM wanted ORDER BY id DESC`)
 	if err != nil {
 		return nil, err
@@ -63,7 +73,7 @@ func (s *Store) ListWanted(ctx context.Context) ([]Wanted, error) {
 		var artists string
 		var added int64
 		var checked sql.NullInt64
-		if err := rows.Scan(&w.ID, &w.Title, &artists, &w.Album, &w.DurationMS, &w.ISRC, &w.SourceID, &w.Reason, &added, &checked); err != nil {
+		if err := rows.Scan(&w.ID, &w.key, &w.Title, &artists, &w.Album, &w.DurationMS, &w.ISRC, &w.SourceID, &w.Reason, &w.Origin, &added, &checked); err != nil {
 			return nil, err
 		}
 		w.Artists = []string{}

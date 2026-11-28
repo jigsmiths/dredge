@@ -1,5 +1,3 @@
-// Package listenbrainz reads public ListenBrainz playlists, such as the weekly
-// recommendations. They need no token.
 package listenbrainz
 
 import (
@@ -31,16 +29,13 @@ const (
 
 var mbidRe = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
 
-// IsLink reports whether s points at ListenBrainz, valid or not.
 func IsLink(s string) bool {
 	u, err := url.Parse(strings.TrimSpace(s))
 	return err == nil && u.Host == webHost
 }
 
-// URL is the page of a playlist.
 func URL(id string) string { return "https://" + webHost + "/playlist/" + id }
 
-// ParseURL takes a listenbrainz.org playlist link and returns the playlist's MBID.
 func ParseURL(s string) (string, error) {
 	s = strings.TrimSpace(s)
 	u, err := url.Parse(s)
@@ -58,13 +53,12 @@ func ParseURL(s string) (string, error) {
 	return id, nil
 }
 
-// Playlist is a playlist and its tracks. Skipped counts entries with no title
-// or no artist. Tracks carry no ISRC, and a DurationMS of 0 when ListenBrainz
-// does not know the length.
+// Playlist tracks carry no ISRC, and a DurationMS of 0 when ListenBrainz does
+// not know the length.
 type Playlist struct {
 	ID      string
 	Name    string
-	Patch   string // what generated it, such as weekly-exploration; empty for a user's own
+	Patch   string
 	Tracks  []track.Track
 	Skipped int
 }
@@ -75,8 +69,6 @@ type Client struct {
 	sleep func(context.Context, time.Duration) error
 }
 
-// New takes the API base URL and the HTTP client; an empty or nil value uses
-// the real one.
 func New(api string, hc *http.Client) *Client {
 	if api == "" {
 		api = defaultAPI
@@ -137,7 +129,6 @@ type jspf struct {
 	} `json:"playlist"`
 }
 
-// Playlist fetches a public playlist by MBID.
 func (c *Client) Playlist(ctx context.Context, id string) (*Playlist, error) {
 	var doc jspf
 	if err := c.get(ctx, "/1/playlist/"+url.PathEscape(id), &doc); err != nil {

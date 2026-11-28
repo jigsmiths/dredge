@@ -38,7 +38,6 @@ func TestParseURL(t *testing.T) {
 	}
 }
 
-// fake serves the recorded playlist, after fail responses of status failWith.
 func fake(t *testing.T, fail int32, failWith int) (*Client, *atomic.Int32) {
 	t.Helper()
 	body, err := os.ReadFile("testdata/playlist.json")
@@ -78,7 +77,6 @@ func TestPlaylist(t *testing.T) {
 		{Title: "Found God in a Tomato", Artists: []string{"Psychedelic Porn Crumpets"}, Album: "High Visceral {Part One}", DurationMS: 534213, SourceID: "72ddb823-c216-4433-9f9f-0a1de91fa4b0"},
 		{Title: "Where the Goth Girls At?", Artists: []string{"Queens of the Stone Age"}, Album: "Perfecth", DurationMS: 208000, SourceID: "79c95a9d-a835-4c0f-bc44-5537706b70a8"},
 		{Title: "Texas Sun", Artists: []string{"Khruangbin", "Leon Bridges", "Austin Jenkins"}, Album: "Texas Sun", DurationMS: 252812, SourceID: "07dfe5d3-0b50-4a60-b4ec-5e648eecdf5c"},
-		// ListenBrainz does not know every track's length
 		{Title: "Outside Voice", Artists: []string{"Surprise Chef"}, Album: "Frogs in a Pond", SourceID: "54b667a5-2141-4a03-8480-1fc47c08a5c7"},
 	}
 	if !reflect.DeepEqual(got.Tracks, want) {
@@ -109,22 +107,30 @@ func TestUnknownPlaylist(t *testing.T) {
 	}
 }
 
-func TestTracksWithoutTitleOrArtistAreSkipped(t *testing.T) {
+func playlistOf(t *testing.T, tracks string) *Playlist {
+	t.Helper()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		_, _ = w.Write([]byte(`{"playlist":{"title":"Mine","track":[
-			{"title":"","creator":"Someone"},
-			{"title":"No Artist"},
-			{"title":"Joined","creator":"A & B","identifier":"https://musicbrainz.org/recording/54b667a5-2141-4a03-8480-1fc47c08a5c7"}
-		]}}`))
+		_, _ = w.Write([]byte(`{"playlist":{"title":"Mine","track":[` + tracks + `]}}`))
 	}))
 	t.Cleanup(srv.Close)
 	got, err := New(srv.URL, srv.Client()).Playlist(context.Background(), playlistID)
 	if err != nil {
 		t.Fatal(err)
 	}
-	// without the artist list, the joined credit is all there is; an identifier may be a bare string
+	return got
+}
+
+func TestTracksWithoutTitleOrArtistAreSkipped(t *testing.T) {
+	got := playlistOf(t, `{"title":"","creator":"Someone"}, {"title":"No Artist"}`)
+	if got.Skipped != 2 || len(got.Tracks) != 0 {
+		t.Errorf("got %+v", got)
+	}
+}
+
+func TestJoinedCreditAndBareIdentifierAreAccepted(t *testing.T) {
+	got := playlistOf(t, `{"title":"Joined","creator":"A & B","identifier":"https://musicbrainz.org/recording/54b667a5-2141-4a03-8480-1fc47c08a5c7"}`)
 	want := []track.Track{{Title: "Joined", Artists: []string{"A & B"}, SourceID: "54b667a5-2141-4a03-8480-1fc47c08a5c7"}}
-	if got.Skipped != 2 || got.Patch != "" || !reflect.DeepEqual(got.Tracks, want) {
+	if got.Skipped != 0 || got.Patch != "" || !reflect.DeepEqual(got.Tracks, want) {
 		t.Errorf("got %+v", got)
 	}
 }

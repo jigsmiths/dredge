@@ -131,7 +131,25 @@ func (m *Manager) Submit(ctx context.Context, link string) (Job, bool, error) {
 	if err != nil {
 		return Job{}, false, fmt.Errorf("%w: %w", ErrInvalid, err)
 	}
-	j, created, err := m.Create(ctx, ref.URL(), nil)
+	return m.queue(ctx, ref, "")
+}
+
+// SubmitRecommendation queues a playlist nobody asked for by link. What its
+// job downloads is provisional, and its tracks are kept as the playlist's
+// members after the job is gone.
+func (m *Manager) SubmitRecommendation(ctx context.Context, link string) (Job, bool, error) {
+	ref, err := source.Parse(link)
+	if err != nil {
+		return Job{}, false, fmt.Errorf("%w: %w", ErrInvalid, err)
+	}
+	if ref.Kind != source.Playlist {
+		return Job{}, false, fmt.Errorf("%w: only a playlist can be a recommendation", ErrInvalid)
+	}
+	return m.queue(ctx, ref, Recommendation)
+}
+
+func (m *Manager) queue(ctx context.Context, ref source.Ref, origin Origin) (Job, bool, error) {
+	j, created, err := m.Create(ctx, ref.Canonical(), origin, nil)
 	if created {
 		m.poke()
 	}
@@ -144,6 +162,11 @@ const pickedPrefix = "isrc:"
 
 // SubmitTrack queues one recording the user picked from search results.
 func (m *Manager) SubmitTrack(ctx context.Context, isrc, title string, artists []string) (Job, bool, error) {
+	return m.submitTrack(ctx, isrc, title, artists, "", "")
+}
+
+// submitTrack also says why the track is fetched and which wanted entry it is for.
+func (m *Manager) submitTrack(ctx context.Context, isrc, title string, artists []string, origin Origin, wantedKey string) (Job, bool, error) {
 	isrc, title = strings.ToUpper(strings.TrimSpace(isrc)), strings.TrimSpace(title)
 	var names []string
 	for _, a := range artists {
@@ -157,8 +180,8 @@ func (m *Manager) SubmitTrack(ctx context.Context, isrc, title string, artists [
 	case title == "" || len(names) == 0:
 		return Job{}, false, fmt.Errorf("%w: a title and an artist are needed", ErrInvalid)
 	}
-	j, created, err := m.Create(ctx, pickedPrefix+isrc, &Seed{
-		Kind: "track", Name: names[0] + " - " + title,
+	j, created, err := m.Create(ctx, pickedPrefix+isrc, origin, &Seed{
+		Kind: "track", Name: names[0] + " - " + title, WantedKey: wantedKey,
 		Tracks: []Track{{Title: title, Artists: names, ISRC: isrc, Status: TrackPending}},
 	})
 	if created {
@@ -279,13 +302,16 @@ func (m *Manager) checkWanted(ctx context.Context, force bool) {
 		w := due[i]
 		switch it.Status {
 		case resolve.Need:
-			if _, _, err := m.SubmitTrack(ctx, it.Track.ISRC, it.Track.Title, it.Track.Artists); err != nil {
+			if _, _, err := m.submitTrack(ctx, it.Track.ISRC, it.Track.Title, it.Track.Artists, w.Origin, w.key); err != nil {
 				slog.Error("queueing a wanted track", "title", w.Title, "err", err)
 				continue
 			}
 			found++
+			err = m.DeleteWanted(ctx, w.ID)
+		case resolve.Have:
+			m.placed(ctx, w.key, d.Layout.Rel(it.Path), w.Origin, false)
 			fallthrough
-		case resolve.Have, resolve.Duplicate:
+		case resolve.Duplicate:
 			err = m.DeleteWanted(ctx, w.ID)
 		case resolve.NoMatch, resolve.Ambiguous:
 			m.queueSoulseek(ctx, w)
@@ -361,10 +387,10 @@ func (m *Manager) process(ctx context.Context, j Job) error {
 	var (
 		items []resolve.Item
 		kind  = library.Single
-		list  *source.Ref // set for a Spotify playlist, which also gets an M3U
+		m3uID string
 		name  string
-		// tracks it cannot get are wanted; a picked track has no length from its link to match with
-		fromLink bool
+
+		wantMissing bool
 	)
 	if _, picked := strings.CutPrefix(j.URL, pickedPrefix); picked {
 		rows, err := st.Tracks(ctx, j.ID)
@@ -403,10 +429,10 @@ func (m *Manager) process(ctx context.Context, j Job) error {
 				slog.Error("recording a track", "job", j.ID, "pos", it.Pos, "err", err)
 			}
 		})
-		fromLink = true
-		kind = library.KindFor(col.Kind == spotify.KindAlbum)
-		if ref.Service == source.Spotify && col.Kind == spotify.KindPlaylist {
-			list, name = &ref, col.Name
+		wantMissing = true
+		kind = library.KindFor(col.Kind == source.Album)
+		if ref.WantsM3U() {
+			m3uID, name = ref.ID, col.Name
 		}
 	}
 	if err := ctx.Err(); err != nil {
@@ -448,13 +474,18 @@ func (m *Manager) process(ctx context.Context, j Job) error {
 			set(r.Item.Pos, status, r.Path, r.Bytes, reason)
 		},
 	})
-	if fromLink {
-		m.addWanted(ctx, items, results)
+	// someone may have asked for the same thing while it ran
+	if now, err := st.Get(context.WithoutCancel(ctx), j.ID); err == nil {
+		j.Origin = now.Origin
 	}
+	if wantMissing {
+		m.addWanted(ctx, items, results, j.Origin)
+	}
+	m.record(ctx, j, items, results, wantMissing)
 
-	if list != nil {
+	if m3uID != "" {
 		if paths := download.Placed(items, results); len(paths) > 0 {
-			if err := library.WriteM3U(d.Layout.PlaylistPath(name, list.ID), paths); err != nil {
+			if err := library.WriteM3U(d.Layout.PlaylistPath(name, m3uID), paths); err != nil {
 				return fmt.Errorf("writing playlist: %w", err)
 			}
 		}
@@ -464,7 +495,7 @@ func (m *Manager) process(ctx context.Context, j Job) error {
 
 // addWanted keeps the tracks the catalogue did not have. Lossy-only tracks are
 // left out: search lists them, so every look would queue the same AAC again.
-func (m *Manager) addWanted(ctx context.Context, items []resolve.Item, results []download.Result) {
+func (m *Manager) addWanted(ctx context.Context, items []resolve.Item, results []download.Result, origin Origin) {
 	ctx = context.WithoutCancel(ctx)
 	for i, it := range items {
 		reason := ""
@@ -478,9 +509,65 @@ func (m *Manager) addWanted(ctx context.Context, items []resolve.Item, results [
 		}
 		t := it.Track
 		t.ISRC = ""
-		if err := m.AddWanted(ctx, t, reason); err != nil {
+		if err := m.Store.addWanted(ctx, t, reason, origin); err != nil {
 			slog.Error("recording a wanted track", "title", t.Title, "err", err)
 		}
+	}
+}
+
+// record notes where a finished run left each track. A recommendation
+// playlist's tracks become its members, whether or not the library has them.
+func (m *Manager) record(ctx context.Context, j Job, items []resolve.Item, results []download.Result, fromLink bool) {
+	ctx = context.WithoutCancel(ctx)
+	var members []Member
+	for i, it := range items {
+		path, fresh := "", false
+		switch r := results[i]; {
+		case r.Path != "" && r.Outcome == download.Downloaded:
+			path, fresh = r.Path, true
+		case r.Path != "" && r.Outcome == download.Exists:
+			path = r.Path
+		case it.Status == resolve.Have:
+			path = it.Path
+		}
+		if path != "" {
+			path = m.deps.Layout.Rel(path)
+		}
+		key := j.wantedKey
+		if fromLink {
+			t := it.Track
+			t.ISRC = "" // as addWanted keys it
+			key = wantedKey(t)
+			members = append(members, Member{Pos: it.Pos, Title: it.Track.Title, Artists: it.Track.Artists, Path: path, key: key})
+		}
+		if path != "" {
+			m.placed(ctx, key, path, j.Origin, fresh)
+		}
+	}
+	if fromLink && j.Origin == Recommendation {
+		if err := m.SetMembers(ctx, j.URL, members); err != nil {
+			slog.Error("recording a playlist's tracks", "job", j.ID, "err", err)
+		}
+	}
+}
+
+// placed notes that the library has a track at path. Playlists waiting for key
+// get it. A file just downloaded only for a recommendation is provisional, and
+// a provisional file that someone asked for is kept.
+func (m *Manager) placed(ctx context.Context, key, path string, origin Origin, fresh bool) {
+	ctx = context.WithoutCancel(ctx)
+	var err error
+	switch {
+	case origin == Recommendation && fresh:
+		err = m.AddProvisional(ctx, path)
+	case origin == "":
+		err = m.Keep(ctx, path)
+	}
+	if err == nil && key != "" {
+		err = m.FillMembers(ctx, key, path)
+	}
+	if err != nil {
+		slog.Error("recording a placed track", "path", path, "err", err)
 	}
 }
 

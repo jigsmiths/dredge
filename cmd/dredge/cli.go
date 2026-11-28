@@ -11,10 +11,10 @@ import (
 
 	"github.com/jigsmiths/dredge/internal/config"
 	"github.com/jigsmiths/dredge/internal/download"
+	"github.com/jigsmiths/dredge/internal/jobs"
 	"github.com/jigsmiths/dredge/internal/library"
 	"github.com/jigsmiths/dredge/internal/resolve"
 	"github.com/jigsmiths/dredge/internal/source"
-	"github.com/jigsmiths/dredge/internal/spotify"
 )
 
 type options struct {
@@ -61,7 +61,6 @@ func (o *options) layout() library.Layout {
 	return library.Layout{Root: o.cfg.MusicDir, SinglesDir: o.cfg.SinglesDir}
 }
 
-// link is the single link a command was given.
 func (o *options) link() (source.Ref, error) {
 	switch len(o.args) {
 	case 0:
@@ -124,7 +123,7 @@ type session struct {
 	d      *deps
 	o      *options
 	ref    source.Ref
-	col    *spotify.Collection
+	col    *source.Collection
 	items  []resolve.Item
 	layout library.Layout
 }
@@ -236,7 +235,7 @@ func (s *session) get(ctx context.Context, e *env) error {
 			need++
 		}
 	}
-	kind := library.KindFor(s.col.Kind == spotify.KindAlbum)
+	kind := library.KindFor(s.col.Kind == source.Album)
 
 	var results []download.Result
 	if need == 0 {
@@ -283,7 +282,10 @@ func (s *session) get(ctx context.Context, e *env) error {
 		say(e.out, "interrupted: %s not downloaded\n", plural(interrupted, "track"))
 	}
 
-	if s.ref.Service == source.Spotify && s.col.Kind == spotify.KindPlaylist {
+	if err := s.keepFound(ctx, results); err != nil {
+		return err
+	}
+	if s.ref.WantsM3U() {
 		if err := s.writePlaylist(e, results); err != nil {
 			return err
 		}
@@ -293,6 +295,29 @@ func (s *session) get(ctx context.Context, e *env) error {
 	}
 	if failed > 0 {
 		return fmt.Errorf("%s failed", plural(failed, "track"))
+	}
+	return nil
+}
+
+// keepFound keeps the files this run found in the library that were only
+// there for a recommendation: now someone has asked for them.
+func (s *session) keepFound(ctx context.Context, results []download.Result) error {
+	st := jobs.NewStore(s.d.conn)
+	ctx = context.WithoutCancel(ctx)
+	for i, it := range s.items {
+		path := ""
+		switch {
+		case it.Status == resolve.Have:
+			path = it.Path
+		case i < len(results) && results[i].Outcome == download.Exists:
+			path = results[i].Path
+		}
+		if path == "" {
+			continue
+		}
+		if err := st.Keep(ctx, s.layout.Rel(path)); err != nil {
+			return fmt.Errorf("keeping %s: %w", s.layout.Rel(path), err)
+		}
 	}
 	return nil
 }
