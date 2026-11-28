@@ -1,4 +1,3 @@
--- who gets recommendation playlists
 CREATE TABLE IF NOT EXISTS rec_users (
     id                 INTEGER PRIMARY KEY AUTOINCREMENT,
     navidrome_user     TEXT NOT NULL UNIQUE,
@@ -13,13 +12,12 @@ CREATE TABLE IF NOT EXISTS rec_settings (
     value TEXT NOT NULL
 );
 
--- the current playlist of each type for each user
 CREATE TABLE IF NOT EXISTS rec_playlists (
     user_id      INTEGER NOT NULL,
     patch        TEXT NOT NULL, -- the type, as ListenBrainz names it
     playlist     TEXT NOT NULL, -- its link, as in playlist_tracks
     name         TEXT NOT NULL DEFAULT '',
-    navidrome_id TEXT NOT NULL DEFAULT '', -- the Navidrome playlist it is copied to
+    navidrome_id TEXT NOT NULL DEFAULT '',
     synced       INTEGER NOT NULL DEFAULT 0, -- tracks in the Navidrome playlist
     total        INTEGER NOT NULL DEFAULT 0,
     found_at     INTEGER NOT NULL,

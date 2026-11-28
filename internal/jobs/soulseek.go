@@ -104,11 +104,10 @@ func (m *Manager) soulseek(ctx context.Context, j Job) error {
 			slog.Error("updating a wanted track", "title", w.Title, "err", err)
 		}
 	}
-	// done drops the wanted entry now that the library has its file at path
 	done := func(path string, fresh bool) {
 		origin := w.Origin
 		if now, err := m.GetWanted(context.WithoutCancel(ctx), w.ID); err == nil {
-			origin = now.Origin // someone may have asked for it while it downloaded
+			origin = now.Origin
 		}
 		m.placed(ctx, w.key, d.Layout.Rel(path), origin, fresh)
 		if err := m.DeleteWanted(context.WithoutCancel(ctx), w.ID); err != nil {

@@ -25,7 +25,6 @@ const weekly = "weekly-exploration"
 
 func trash(t track.Track) string { return ".dredge-trash/" + path(t) }
 
-// 1
 func TestANewUserGetsTheirWeeklyPlaylistInNavidrome(t *testing.T) {
 	w := newWorld(t)
 	w.cat.stock(barracuda, uprising, jolene)
@@ -63,7 +62,6 @@ func TestANewUserGetsTheirWeeklyPlaylistInNavidrome(t *testing.T) {
 	}
 }
 
-// 2
 func TestBadDetailsAreRefusedAndNothingIsStored(t *testing.T) {
 	w := newWorld(t)
 	for name, body := range map[string]string{
@@ -93,7 +91,6 @@ func TestBadDetailsAreRefusedAndNothingIsStored(t *testing.T) {
 	}
 }
 
-// 3
 func TestTwoUsersWhoseListsShareATrackShareOneFile(t *testing.T) {
 	w := newWorld(t)
 	w.cat.stock(barracuda, uprising, jolene)
@@ -117,7 +114,6 @@ func TestTwoUsersWhoseListsShareATrackShareOneFile(t *testing.T) {
 		t.Errorf("playlists = %+v and %+v", a, b)
 	}
 
-	// alice moves on; the shared track stays for bob
 	w.settings(false)
 	w.lb.publish("alice-lb", weekly, day(7), jolene)
 	w.check()
@@ -132,7 +128,6 @@ func TestTwoUsersWhoseListsShareATrackShareOneFile(t *testing.T) {
 	}
 }
 
-// 4
 func TestATrackTheLibraryAlreadyHadIsNeverOnTrial(t *testing.T) {
 	w := newWorld(t)
 	w.cat.stock(barracuda, uprising)
@@ -165,11 +160,10 @@ func TestATrackTheLibraryAlreadyHadIsNeverOnTrial(t *testing.T) {
 	}
 }
 
-// 5
 func TestATrackThatArrivesDaysLaterStillJoinsThePlaylist(t *testing.T) {
 	w := newWorld(t)
 	w.cat.stock(barracuda)
-	w.cat.know(uprising) // listed, not downloadable yet
+	w.cat.know(uprising)
 	link := w.lb.publish("alice-lb", weekly, day(0), barracuda, uprising, wedding)
 	w.addUser("alice")
 	w.check()
@@ -182,7 +176,6 @@ func TestATrackThatArrivesDaysLaterStillJoinsThePlaylist(t *testing.T) {
 		t.Errorf("status = %+v, want 1 of 3", st.Users[0].Playlists)
 	}
 
-	// days later the catalogue gets one, and someone on Soulseek shares the other
 	w.cat.stock(uprising)
 	w.slsk.mu.Lock()
 	w.slsk.shared["Stop The Wedding"] = true
@@ -201,7 +194,6 @@ func TestATrackThatArrivesDaysLaterStillJoinsThePlaylist(t *testing.T) {
 	}
 }
 
-// 6
 func TestNextWeekReplacesTheSameNavidromePlaylist(t *testing.T) {
 	w := newWorld(t)
 	w.cat.stock(barracuda, uprising, jolene, heroes)
@@ -224,13 +216,11 @@ func TestNextWeekReplacesTheSameNavidromePlaylist(t *testing.T) {
 	}
 	w.wantList("alice", jolene, heroes, uprising)
 
-	// nothing new on later looks: no second playlist, no change
 	w.check()
 	w.sync()
 	w.wantList("alice", jolene, heroes, uprising)
 }
 
-// 7
 func TestTheLifeOfAFileNobodyKept(t *testing.T) {
 	w := newWorld(t)
 	w.cat.stock(barracuda, uprising)
@@ -239,14 +229,12 @@ func TestTheLifeOfAFileNobodyKept(t *testing.T) {
 	w.check()
 	w.sync()
 
-	// listed
 	w.mustExpire(day(1))
 	w.mustExpire(day(6))
 	if !w.exists(path(barracuda)) || len(w.status().Due) != 0 {
 		t.Fatal("a file in the current playlist is due or gone")
 	}
 
-	// unlisted: next week's playlist does not have it
 	w.lb.publish("alice-lb", weekly, day(7), uprising)
 	w.check()
 	w.sync()
@@ -256,20 +244,17 @@ func TestTheLifeOfAFileNobodyKept(t *testing.T) {
 		t.Fatalf("due = %+v, want Barracuda on day 21", st.Due)
 	}
 
-	// the grace period is not over
 	w.mustExpire(day(20))
 	if !w.exists(path(barracuda)) {
 		t.Fatal("removed during the grace period")
 	}
 
-	// over, but the dry run is still on: only logged
 	w.mustExpire(day(21))
 	w.mustExpire(day(30))
 	if !w.exists(path(barracuda)) || w.exists(trash(barracuda)) || !w.status().DryRun {
 		t.Fatal("a dry run moved the file")
 	}
 
-	// dry run off: to the trash, out of the library and out of Navidrome
 	w.settings(false)
 	w.mustExpire(day(30))
 	if w.exists(path(barracuda)) || !w.exists(trash(barracuda)) {
@@ -281,7 +266,6 @@ func TestTheLifeOfAFileNobodyKept(t *testing.T) {
 		t.Errorf("status = %+v, want one in the trash and Uprising still on trial", st)
 	}
 
-	// a week later it is gone for good
 	w.mustExpire(day(36))
 	if !w.exists(trash(barracuda)) {
 		t.Fatal("deleted from the trash before a week")
@@ -295,7 +279,6 @@ func TestTheLifeOfAFileNobodyKept(t *testing.T) {
 	}
 }
 
-// 8
 func TestAStarByEitherUserKeepsAFileForGood(t *testing.T) {
 	w := newWorld(t)
 	w.cat.stock(barracuda, uprising, jolene, heroes)
@@ -307,7 +290,6 @@ func TestAStarByEitherUserKeepsAFileForGood(t *testing.T) {
 	w.check()
 	w.sync()
 
-	// bob stars a track that only alice's playlist has: the playlist is public
 	w.nd.star("bob", path(barracuda))
 
 	w.lb.publish("alice-lb", weekly, day(7), heroes)
@@ -315,7 +297,6 @@ func TestAStarByEitherUserKeepsAFileForGood(t *testing.T) {
 	w.sync()
 	w.mustExpire(day(7))
 
-	// alice stars one in the middle of its grace period
 	w.mustExpire(day(12))
 	w.nd.star("alice", path(uprising))
 
@@ -335,7 +316,6 @@ func TestAStarByEitherUserKeepsAFileForGood(t *testing.T) {
 		t.Errorf("kept = %d, want 2", st.Kept)
 	}
 
-	// taking the star away later does not put the file back on trial
 	w.nd.mu.Lock()
 	w.nd.stars = map[string][]string{}
 	w.nd.mu.Unlock()
@@ -345,7 +325,6 @@ func TestAStarByEitherUserKeepsAFileForGood(t *testing.T) {
 	}
 }
 
-// 9
 func TestAskingForATrackOnTrialKeepsIt(t *testing.T) {
 	w := newWorld(t)
 	w.cat.stock(barracuda, uprising, jolene)
@@ -355,12 +334,10 @@ func TestAskingForATrackOnTrialKeepsIt(t *testing.T) {
 	w.check()
 	w.sync()
 
-	// a Spotify playlist of someone's own has one of them
 	w.spot.lists[spotifyList] = &spotify.Collection{Kind: spotify.KindPlaylist, Name: "Mine", Tracks: []track.Track{barracuda}}
 	if _, _, err := w.jobs.Submit(context.Background(), "https://open.spotify.com/playlist/"+spotifyList); err != nil {
 		t.Fatal(err)
 	}
-	// and another is picked from search
 	if _, _, err := w.jobs.SubmitTrack(context.Background(), w.cat.know(uprising), uprising.Title, uprising.Artists); err != nil {
 		t.Fatal(err)
 	}
@@ -382,10 +359,7 @@ func TestAskingForATrackOnTrialKeepsIt(t *testing.T) {
 	}
 }
 
-// 10
 func TestNothingIsRemovedWhenDredgeCannotBeSure(t *testing.T) {
-	// unlisted is a world where Barracuda left alice's playlist long ago and
-	// would be removed on the next look.
 	unlisted := func(t *testing.T) *world {
 		w := newWorld(t)
 		w.cat.stock(barracuda, uprising, jolene)
@@ -440,7 +414,7 @@ func TestNothingIsRemovedWhenDredgeCannotBeSure(t *testing.T) {
 		w.settings(false)
 		w.check()
 		w.sync()
-		w.nd.star("alice", path(barracuda)) // a star dredge cannot match to its own path
+		w.nd.star("alice", path(barracuda))
 		w.lb.publish("alice-lb", weekly, day(7), uprising)
 		w.check()
 		w.mustExpire(day(7))
@@ -499,7 +473,7 @@ func TestNothingIsRemovedWhenDredgeCannotBeSure(t *testing.T) {
 		if err := w.recs.Poll(context.Background()); err != nil {
 			t.Fatal(err)
 		}
-		<-waiting // a download is under way
+		<-waiting
 		w.restart()
 		w.cat.mu.Lock()
 		w.cat.hold = nil
@@ -523,7 +497,6 @@ func TestNothingIsRemovedWhenDredgeCannotBeSure(t *testing.T) {
 	})
 }
 
-// 11
 func TestRemovingAUser(t *testing.T) {
 	w := newWorld(t)
 	w.cat.stock(barracuda, uprising, jolene)
@@ -543,7 +516,6 @@ func TestRemovingAUser(t *testing.T) {
 		t.Fatalf("users = %+v", st.Users)
 	}
 
-	// her Navidrome playlist is hers: dredge leaves it, and stops updating it
 	w.lb.publish("alice-lb", weekly, day(7), jolene)
 	w.check()
 	w.sync()
@@ -551,8 +523,6 @@ func TestRemovingAUser(t *testing.T) {
 		t.Errorf("alice's playlist = %+v, want it as it was", p)
 	}
 
-	// her tracks are treated like any that left a playlist: gone after the
-	// grace period unless someone else's playlist has them
 	w.mustExpire(day(7))
 	w.mustExpire(day(20))
 	if !w.exists(path(barracuda)) {
@@ -566,7 +536,6 @@ func TestRemovingAUser(t *testing.T) {
 		t.Error("a track bob's playlist has was removed")
 	}
 
-	// with the last user gone, nothing is ever removed
 	if code, _ := w.call("DELETE", "/api/recs/users/2", ""); code != http.StatusNoContent {
 		t.Fatal("deleting bob")
 	}

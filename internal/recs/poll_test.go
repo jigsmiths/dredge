@@ -46,7 +46,6 @@ func (r *rig) offer(user string, ss ...listenbrainz.Summary) {
 func TestPollQueuesTheNewestFollowedPlaylistAsARecommendation(t *testing.T) {
 	r := newRig(t)
 	u := r.user("alice")
-	// two of one type in a week happens; the later one counts
 	r.offer("alice-lb",
 		summary("4ff4424b-557f-4cfc-be9e-9d5ecac87cf6", "daily-jams", day(27)),
 		summary(week1, "weekly-exploration", day(22)),
@@ -111,7 +110,6 @@ func TestPollQueuesAgainWhenAPlaylistNeverGotItsTracks(t *testing.T) {
 	r.user("alice")
 	r.offer("alice-lb", summary(week1, "weekly-exploration", day(22)))
 	r.poll()
-	// the job failed and was removed, so the playlist has no members
 	j := r.queued()[0]
 	if err := r.jobs.SetStatus(context.Background(), j.ID, jobs.Failed, "listenbrainz was down"); err != nil {
 		t.Fatal(err)

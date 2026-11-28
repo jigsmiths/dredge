@@ -7,24 +7,18 @@ import (
 	"time"
 )
 
-// Origin is why a job or a wanted track exists. Empty means someone asked for it.
 type Origin string
 
-// Recommendation marks what was fetched only because a recommendation playlist listed it.
 const Recommendation Origin = "recommendation"
 
-// Provisional is a file downloaded for a recommendation. It is kept once a job
-// someone asked for finds it in the library.
 type Provisional struct {
-	Path       string     `json:"path"` // relative to the library root
-	Size       int64      `json:"size"` // of the file as dredge wrote it
+	Path       string     `json:"path"`
+	Size       int64      `json:"size"`
 	AddedAt    time.Time  `json:"added_at"`
 	KeptAt     *time.Time `json:"kept_at,omitempty"`
-	UnlistedAt *time.Time `json:"unlisted_at,omitempty"` // since when no current playlist has it
+	UnlistedAt *time.Time `json:"unlisted_at,omitempty"`
 }
 
-// Member is a track of a recommendation playlist. Path is empty until the
-// library has the track.
 type Member struct {
 	Pos     int      `json:"pos"`
 	Title   string   `json:"title"`
@@ -34,8 +28,8 @@ type Member struct {
 	key string
 }
 
-// AddProvisional records a file dredge has just written for a recommendation.
-// The size is how the file is recognised as still the same one later.
+func (p Provisional) SizeKnown() bool { return p.Size > 0 }
+
 func (s *Store) AddProvisional(ctx context.Context, path string, size int64) error {
 	_, err := s.db.ExecContext(ctx, `INSERT INTO provisional (path, size, added_at) VALUES (?, ?, ?)
 		ON CONFLICT (path) DO UPDATE SET size = excluded.size, added_at = excluded.added_at, kept_at = NULL, unlisted_at = NULL`,
@@ -43,7 +37,6 @@ func (s *Store) AddProvisional(ctx context.Context, path string, size int64) err
 	return err
 }
 
-// SetUnlisted records since when no current playlist has the file; nil when one has it again.
 func (s *Store) SetUnlisted(ctx context.Context, path string, since *time.Time) error {
 	var v any
 	if since != nil {
@@ -53,13 +46,11 @@ func (s *Store) SetUnlisted(ctx context.Context, path string, since *time.Time) 
 	return err
 }
 
-// DropProvisional forgets a file, which is then never dredge's to remove.
 func (s *Store) DropProvisional(ctx context.Context, path string) error {
 	_, err := s.db.ExecContext(ctx, `DELETE FROM provisional WHERE path = ?`, path)
 	return err
 }
 
-// Keep marks a provisional file as one to keep. Any other path is left alone.
 func (s *Store) Keep(ctx context.Context, path string) error {
 	_, err := s.db.ExecContext(ctx, `UPDATE provisional SET kept_at = ? WHERE path = ? AND kept_at IS NULL`, unix(time.Now()), path)
 	return err
@@ -85,8 +76,6 @@ func (s *Store) ListProvisional(ctx context.Context) ([]Provisional, error) {
 	return out, rows.Err()
 }
 
-// SetMembers replaces the tracks of a playlist. A track that lost its path in
-// this run keeps the one it had.
 func (s *Store) SetMembers(ctx context.Context, playlist string, members []Member) error {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -124,7 +113,6 @@ func (s *Store) SetMembers(ctx context.Context, playlist string, members []Membe
 	return tx.Commit()
 }
 
-// FillMembers gives path to every playlist's track that was waiting under key.
 func (s *Store) FillMembers(ctx context.Context, key, path string) error {
 	_, err := s.db.ExecContext(ctx, `UPDATE playlist_tracks SET path = ? WHERE key = ? AND path = ''`, path, key)
 	return err

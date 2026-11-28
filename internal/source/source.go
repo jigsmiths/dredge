@@ -26,14 +26,12 @@ const (
 	Track    Kind = "track"
 )
 
-// Ref is a parsed link. A ListenBrainz one is always a playlist.
 type Ref struct {
 	Service Service
 	Kind    Kind
 	ID      string
 }
 
-// Collection is what a link resolves to. Skipped counts entries that are not tracks.
 type Collection struct {
 	Kind    Kind
 	Name    string

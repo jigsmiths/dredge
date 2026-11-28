@@ -16,7 +16,6 @@ var t0 = time.Date(2026, 11, 28, 12, 0, 0, 0, time.UTC)
 
 func days(n int) time.Time { return t0.Add(time.Duration(n) * 24 * time.Hour) }
 
-// file writes a library file; provisional also records it as fetched for a recommendation.
 func (r *rig) file(rel, content string) {
 	r.t.Helper()
 	p := filepath.Join(r.root, filepath.FromSlash(rel))
@@ -68,8 +67,6 @@ func (r *rig) live() {
 	}
 }
 
-// expiring is a rig where alice's playlist has moved on from Barracuda, which
-// was fetched for it, and the dry run is off.
 func expiring(t *testing.T) *rig {
 	r := newRig(t)
 	r.live()
@@ -79,8 +76,6 @@ func expiring(t *testing.T) *rig {
 	return r
 }
 
-// A star only keeps a file when Navidrome names it by the same path. If the
-// two see the library differently, a starred file would look unstarred.
 func TestNothingIsTrashedWhenNavidromeKnowsTheLibraryByOtherPaths(t *testing.T) {
 	r := newRig(t)
 	r.live()
@@ -296,5 +291,70 @@ func TestAStarredFileNavidromeListsButDredgeNeverFetchedIsIgnored(t *testing.T) 
 	r.expire(t0)
 	if len(r.rows()) != 1 {
 		t.Errorf("rows = %+v, want only the file dredge fetched", r.rows())
+	}
+}
+
+func TestAFileOfUnknownSizeIsNeverTrashed(t *testing.T) {
+	r := newRig(t)
+	r.live()
+	r.file(barracuda, "audio")
+	if err := r.jobs.AddProvisional(context.Background(), barracuda, 0); err != nil {
+		t.Fatal(err)
+	}
+	r.nd.index(barracuda)
+	r.current(r.user("alice"), weekly, uprising)
+	r.expire(t0)
+	r.expire(days(30))
+	if !r.exists(barracuda) || r.exists(".dredge-trash/"+barracuda) {
+		t.Error("a file whose size dredge never recorded was moved")
+	}
+}
+
+func TestTrashingNeverReplacesAFileAlreadyInTheTrash(t *testing.T) {
+	r := expiring(t)
+	r.file(".dredge-trash/"+barracuda, "an earlier copy")
+	r.expire(t0)
+	r.expire(days(14))
+	got, err := os.ReadFile(filepath.Join(r.root, ".dredge-trash", filepath.FromSlash(barracuda)))
+	if err != nil || string(got) != "an earlier copy" {
+		t.Errorf("earlier trash copy = %q, %v", got, err)
+	}
+	if r.exists(barracuda) {
+		t.Error("the file was not moved beside the earlier copy")
+	}
+	matches, _ := filepath.Glob(filepath.Join(r.root, ".dredge-trash", filepath.Dir(filepath.FromSlash(barracuda)), "*"))
+	if len(matches) != 2 {
+		t.Errorf("trash holds %v, want the earlier copy and the new one", matches)
+	}
+}
+
+func TestMoveWithoutReplacingRefusesAnExistingDestination(t *testing.T) {
+	dir := t.TempDir()
+	src, dst := filepath.Join(dir, "src"), filepath.Join(dir, "dst")
+	for p, c := range map[string]string{src: "new", dst: "old"} {
+		if err := os.WriteFile(p, []byte(c), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := moveWithoutReplacing(src, dst); err == nil {
+		t.Fatal("want an error when the destination exists")
+	}
+	if got, _ := os.ReadFile(dst); string(got) != "old" {
+		t.Errorf("destination = %q, want it untouched", got)
+	}
+	if _, err := os.Stat(src); err != nil {
+		t.Errorf("source is gone: %v", err)
+	}
+}
+
+func TestATrashRowWhoseFileNeverArrivedIsForgotten(t *testing.T) {
+	r := expiring(t)
+	if err := r.s.st.trash(context.Background(), ".dredge-trash/Singles/Lost.flac", "Singles/Lost.flac", t0); err != nil {
+		t.Fatal(err)
+	}
+	r.expire(days(8))
+	old, err := r.s.st.trashedBefore(context.Background(), days(30))
+	if err != nil || len(old) != 0 {
+		t.Errorf("trash rows = %v, %v; want none", old, err)
 	}
 }

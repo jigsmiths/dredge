@@ -136,9 +136,6 @@ func (m *Manager) Submit(ctx context.Context, link string) (Job, bool, error) {
 	return m.queue(ctx, ref, "")
 }
 
-// SubmitRecommendation queues a playlist nobody asked for by link. What its
-// job downloads is provisional, and its tracks are kept as the playlist's
-// members after the job is gone.
 func (m *Manager) SubmitRecommendation(ctx context.Context, link string) (Job, bool, error) {
 	ref, err := source.Parse(link)
 	if err != nil {
@@ -167,7 +164,6 @@ func (m *Manager) SubmitTrack(ctx context.Context, isrc, title string, artists [
 	return m.submitTrack(ctx, isrc, title, artists, "", "")
 }
 
-// submitTrack also says why the track is fetched and which wanted entry it is for.
 func (m *Manager) submitTrack(ctx context.Context, isrc, title string, artists []string, origin Origin, wantedKey string) (Job, bool, error) {
 	isrc, title = strings.ToUpper(strings.TrimSpace(isrc)), strings.TrimSpace(title)
 	var names []string
@@ -476,7 +472,6 @@ func (m *Manager) process(ctx context.Context, j Job) error {
 			set(r.Item.Pos, status, r.Path, r.Bytes, reason)
 		},
 	})
-	// someone may have asked for the same thing while it ran
 	if now, err := st.Get(context.WithoutCancel(ctx), j.ID); err == nil {
 		j.Origin = now.Origin
 	}
@@ -517,8 +512,6 @@ func (m *Manager) addWanted(ctx context.Context, items []resolve.Item, results [
 	}
 }
 
-// record notes where a finished run left each track. A recommendation
-// playlist's tracks become its members, whether or not the library has them.
 func (m *Manager) record(ctx context.Context, j Job, items []resolve.Item, results []download.Result, fromLink bool) {
 	ctx = context.WithoutCancel(ctx)
 	var members []Member
@@ -538,7 +531,7 @@ func (m *Manager) record(ctx context.Context, j Job, items []resolve.Item, resul
 		key := j.wantedKey
 		if fromLink {
 			t := it.Track
-			t.ISRC = "" // as addWanted keys it
+			t.ISRC = ""
 			key = wantedKey(t)
 			members = append(members, Member{Pos: it.Pos, Title: it.Track.Title, Artists: it.Track.Artists, Path: path, key: key})
 		}
@@ -553,9 +546,6 @@ func (m *Manager) record(ctx context.Context, j Job, items []resolve.Item, resul
 	}
 }
 
-// placed notes that the library has a track at path. Playlists waiting for key
-// get it. A file just downloaded only for a recommendation is provisional, and
-// a provisional file that someone asked for is kept.
 func (m *Manager) placed(ctx context.Context, key, path string, origin Origin, fresh bool) {
 	ctx = context.WithoutCancel(ctx)
 	var err error

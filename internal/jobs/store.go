@@ -59,7 +59,7 @@ type Job struct {
 	Total      int                 `json:"total"`
 	Counts     map[TrackStatus]int `json:"counts"` // tracks per status
 
-	wantedKey string // the wanted entry a picked track job fetches
+	wantedKey string
 }
 
 type Track struct {
@@ -112,12 +112,10 @@ func scanJob(r scanner) (Job, error) {
 type Seed struct {
 	Kind, Name string
 	Tracks     []Track
-	WantedKey  string // the wanted entry the job fetches, if it came from one
+	WantedKey  string
 }
 
 // Create queues url, or returns the active job for it. created is false then.
-// An active job for a recommendation loses that origin when someone asks for
-// the same thing.
 func (s *Store) Create(ctx context.Context, url string, origin Origin, seed *Seed) (j Job, created bool, err error) {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {

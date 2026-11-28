@@ -24,12 +24,11 @@ const (
 	uprising  = "Singles/Muse/Uprising.flac"
 )
 
-// fakeNavidrome is a server with users, the files it has indexed and playlists.
 type fakeNavidrome struct {
 	mu        sync.Mutex
 	passwords map[string]string
-	indexed   map[string]string   // path to song id
-	starred   map[string][]string // paths, by user
+	indexed   map[string]string
+	starred   map[string][]string
 	lists     map[string]*navidrome.Playlist
 	lookups   int
 	writes    int
@@ -175,8 +174,6 @@ func (r *rig) user(name string) User {
 	return u
 }
 
-// current gives the user a weekly playlist with these tracks, as a finished
-// recommendation job leaves it. A track with no path is not in the library yet.
 func (r *rig) current(u User, link string, paths ...string) {
 	r.t.Helper()
 	ms := make([]jobs.Member, len(paths))
@@ -341,7 +338,6 @@ func TestSyncMakesAPublicPlaylistOfWhatNavidromeHasIndexed(t *testing.T) {
 		t.Errorf("current = %+v", cs)
 	}
 
-	// a later scan and a late arrival are picked up, in playlist order
 	r.nd.index(uprising)
 	r.sync()
 	if p := r.onlyList(); !reflect.DeepEqual(p.SongIDs, ids(barracuda, uprising)) {

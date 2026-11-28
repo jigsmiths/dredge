@@ -17,7 +17,6 @@ import (
 	"github.com/jigsmiths/dredge/internal/navidrome"
 )
 
-// Session is Navidrome as one of its users.
 type Session interface {
 	SongByPath(ctx context.Context, path string) (navidrome.Song, bool, error)
 	Starred(ctx context.Context) ([]navidrome.Song, error)
@@ -34,25 +33,23 @@ type ListenBrainz interface {
 type Options struct {
 	DB           *sql.DB
 	Jobs         *jobs.Manager
-	Login        func(ctx context.Context, user, password string) (Session, error) // nil without a Navidrome address
+	Login        func(ctx context.Context, user, password string) (Session, error)
 	ListenBrainz ListenBrainz
-	Secret       string // encrypts the stored passwords
-	Open         bool   // the API has no key, so users must not be stored
+	Secret       string
+	Open         bool
 	Layout       library.Layout
-	SyncEvery    time.Duration // 5 minutes if zero
+	SyncEvery    time.Duration
 }
 
-// Types are the ListenBrainz playlists a user can follow.
 var Types = []string{"weekly-exploration", "weekly-jams", "daily-jams"}
 
 type Service struct {
 	opt Options
 	st  store
 
-	mu    sync.Mutex
-	songs map[string]string // library path to Navidrome song id
-	force bool              // ask ListenBrainz on the next round, whatever the interval
-	// files the last expiry left alone because Navidrome did not know them
+	mu        sync.Mutex
+	songs     map[string]string
+	force     bool
 	unindexed int
 	kick      chan struct{}
 }
@@ -61,7 +58,6 @@ func New(opt Options) *Service {
 	return &Service{opt: opt, st: store{opt.DB}, songs: map[string]string{}, kick: make(chan struct{}, 1)}
 }
 
-// Ready says what the server still needs before users can be saved; empty when nothing.
 func (s *Service) Ready() string {
 	switch {
 	case s.opt.Login == nil:
@@ -97,7 +93,6 @@ func (s *Service) SaveSettings(ctx context.Context, in Settings) error {
 	return s.st.saveSettings(ctx, in)
 }
 
-// UserInput is a user as typed. An empty password keeps the stored one.
 type UserInput struct {
 	ID               int64    `json:"-"`
 	NavidromeUser    string   `json:"navidrome_user"`
@@ -106,8 +101,6 @@ type UserInput struct {
 	Follow           []string `json:"follow"`
 }
 
-// SaveUser stores a user once Navidrome accepts the login and ListenBrainz
-// knows the listener.
 func (s *Service) SaveUser(ctx context.Context, in UserInput) (User, error) {
 	if why := s.Ready(); why != "" {
 		return User{}, fmt.Errorf("%w: %s", ErrOff, why)
@@ -163,7 +156,6 @@ func (s *Service) SaveUser(ctx context.Context, in UserInput) (User, error) {
 	return u, nil
 }
 
-// Kick has Run do its rounds now instead of at the next tick.
 func (s *Service) Kick() {
 	select {
 	case s.kick <- struct{}{}:
@@ -192,9 +184,6 @@ func playlistName(patch, user string) string {
 	return strings.Join(words, " ") + " (" + user + ")"
 }
 
-// Sync copies every user's current playlists to Navidrome, as far as Navidrome
-// has indexed their tracks. It is safe to run again and again: late arrivals
-// are added on a later run.
 func (s *Service) Sync(ctx context.Context) error {
 	users, err := s.st.users(ctx)
 	if err != nil {
@@ -229,7 +218,6 @@ func (s *Service) Sync(ctx context.Context) error {
 	return errors.Join(errs...)
 }
 
-// songID is Navidrome's id for a library file, once it has scanned it.
 func (s *Service) songID(ctx context.Context, sess Session, path string) (string, bool, error) {
 	s.mu.Lock()
 	id, ok := s.songs[path]
@@ -267,7 +255,7 @@ func (s *Service) syncOne(ctx context.Context, sess Session, u User, c Current) 
 	}
 	c.Total = len(members)
 	if len(ids) == 0 {
-		return nil // Navidrome cannot empty a playlist this way, so the last one stays until a track arrives
+		return nil
 	}
 
 	if c.NavidromeID != "" {
@@ -308,7 +296,6 @@ func (s *Service) syncOne(ctx context.Context, sess Session, u User, c Current) 
 	return s.st.setSynced(ctx, c)
 }
 
-// Run does the rounds until ctx ends.
 func (s *Service) Run(ctx context.Context) {
 	every := s.opt.SyncEvery
 	if every <= 0 {

@@ -10,8 +10,6 @@ import (
 
 const uprising = "Singles/Muse/Uprising.flac"
 
-// provisionalUprising is a rig whose library holds Uprising only because a
-// recommendation listed it.
 func provisionalUprising(t *testing.T) (*rig, *jobs.Store) {
 	r := newRig(t)
 	r.have(uprising, flacmeta.Tags{Title: "Uprising", Artists: []string{"Muse"}})

@@ -18,13 +18,12 @@ const (
 	listID    = "5xLVtoHR71oSCifAcO3Y9W"
 )
 
-// fake serves the recorded responses and remembers what it was asked.
 type fake struct {
 	t     *testing.T
 	mu    sync.Mutex
-	forms map[string][]map[string][]string // Subsonic calls, by endpoint
-	songs []string                         // native song queries
-	reply map[string]string                // fixture per Subsonic endpoint, when not the usual
+	forms map[string][]map[string][]string
+	songs []string
+	reply map[string]string
 }
 
 func (f *fake) file(w http.ResponseWriter, status int, name string) {
@@ -161,7 +160,6 @@ func TestSetPlaylistSongsReplacesThemInOrder(t *testing.T) {
 	if form["playlistId"][0] != listID || !reflect.DeepEqual(form["songId"], []string{uprising, barracuda}) {
 		t.Errorf("form = %v", form)
 	}
-	// Navidrome ignores a replace with no songs, so it is refused here
 	if err := s.SetPlaylistSongs(context.Background(), listID, nil); err == nil {
 		t.Error("want an error for an empty list")
 	}

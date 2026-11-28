@@ -16,36 +16,33 @@ import (
 var (
 	ErrInvalid  = errors.New("invalid")
 	ErrNotFound = errors.New("not found")
-	// ErrOff is a save refused because the server is not set up for it.
-	ErrOff = errors.New("recommendations are not set up")
+	ErrOff      = errors.New("recommendations are not set up")
 )
 
 type User struct {
 	ID               int64    `json:"id"`
 	NavidromeUser    string   `json:"navidrome_user"`
 	ListenBrainzUser string   `json:"listenbrainz_user"`
-	Follow           []string `json:"follow"` // playlist types
+	Follow           []string `json:"follow"`
 
 	sealed []byte
 }
 
-// Settings are stored, not read from the environment, so the page can change them.
 type Settings struct {
-	GraceDays     int    `json:"grace_days"`     // how long an unkept file stays after leaving every playlist
-	DryRun        bool   `json:"dry_run"`        // only log what would be removed
-	CheckInterval string `json:"check_interval"` // how often ListenBrainz is asked for new playlists
+	GraceDays     int    `json:"grace_days"`
+	DryRun        bool   `json:"dry_run"`
+	CheckInterval string `json:"check_interval"`
 }
 
 var defaults = Settings{GraceDays: 14, DryRun: true, CheckInterval: "6h"}
 
-// Current is the playlist of one type that a user has now.
 type Current struct {
 	UserID      int64      `json:"user_id"`
 	Patch       string     `json:"type"`
-	Playlist    string     `json:"playlist"` // its ListenBrainz link
+	Playlist    string     `json:"playlist"`
 	Name        string     `json:"name"`
 	NavidromeID string     `json:"navidrome_id,omitempty"`
-	Synced      int        `json:"synced"` // tracks in the Navidrome playlist
+	Synced      int        `json:"synced"`
 	Total       int        `json:"total"`
 	FoundAt     time.Time  `json:"found_at"`
 	SyncedAt    *time.Time `json:"synced_at,omitempty"`
@@ -176,8 +173,6 @@ func (s store) currents(ctx context.Context) ([]Current, error) {
 	return out, rows.Err()
 }
 
-// setCurrent makes playlist the user's current one of its type. The Navidrome
-// playlist it is copied to stays the same from one to the next.
 func (s store) setCurrent(ctx context.Context, userID int64, patch, playlist, name string) error {
 	_, err := s.db.ExecContext(ctx, `INSERT INTO rec_playlists (user_id, patch, playlist, name, found_at) VALUES (?, ?, ?, ?, ?)
 		ON CONFLICT (user_id, patch) DO UPDATE SET playlist = excluded.playlist, name = excluded.name,

@@ -30,7 +30,6 @@ func (s store) setMeta(ctx context.Context, key, value string) error {
 	return err
 }
 
-// Checked is when ListenBrainz was last asked for new playlists; zero if never.
 func (s *Service) Checked(ctx context.Context) time.Time {
 	v, _ := s.st.meta(ctx, checkedAt)
 	n, err := strconv.ParseInt(v, 10, 64)
@@ -40,7 +39,6 @@ func (s *Service) Checked(ctx context.Context) time.Time {
 	return time.Unix(n, 0)
 }
 
-// CheckNow has the next round ask ListenBrainz whatever the interval says.
 func (s *Service) CheckNow() {
 	s.mu.Lock()
 	s.force = true
@@ -65,9 +63,6 @@ func (s *Service) pollDue(ctx context.Context, now time.Time) bool {
 	return last.IsZero() || now.Sub(last) >= every
 }
 
-// Poll asks ListenBrainz for each user's newest playlist of every type they
-// follow. A new one becomes the user's current playlist and is queued as a
-// recommendation job.
 func (s *Service) Poll(ctx context.Context) error {
 	users, err := s.st.users(ctx)
 	if err != nil {
@@ -94,7 +89,6 @@ func (s *Service) Poll(ctx context.Context) error {
 				return c.UserID == u.ID && c.Patch == patch && c.Playlist == link
 			})
 			if isCurrent {
-				// a job that failed, or ran as someone's own, left the playlist without tracks
 				if ms, err := s.opt.Jobs.Members(ctx, link); err != nil || len(ms) > 0 {
 					continue
 				}

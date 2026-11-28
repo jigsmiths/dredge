@@ -1,7 +1,3 @@
-// Package scenario tells the recommendations feature as its users live it,
-// with the real settings API, poller, job manager, playlist sync, expiry and
-// database, a temp music folder, and stand-ins for the outside services that
-// keep state from one step to the next.
 package scenario
 
 import (
@@ -43,28 +39,23 @@ var start = time.Date(2026, 11, 2, 9, 0, 0, 0, time.UTC)
 
 func day(n int) time.Time { return start.Add(time.Duration(n) * 24 * time.Hour) }
 
-// song is a track as ListenBrainz or Spotify lists it.
 func song(artist, title string) track.Track {
 	return track.Track{Title: title, Artists: []string{artist}, Album: title, DurationMS: 200000, SourceID: "mbid-" + strings.ToLower(artist+"-"+title)}
 }
 
 func path(t track.Track) string { return "Singles/" + t.Artists[0] + "/" + t.Title + ".flac" }
 
-// ---- Navidrome ----
-
-// navidromeFake is a Navidrome that only learns of a file when scan is called,
-// as the real one only does on its own schedule.
 type navidromeFake struct {
 	mu        sync.Mutex
 	root      string
-	prefix    string // put before every path, as when it sees the library under another folder
+	prefix    string
 	down      bool
 	passwords map[string]string
-	songs     map[string]string // path as Navidrome names it, to song id
+	songs     map[string]string
 	ids       int
-	stars     map[string][]string // song ids, by user
+	stars     map[string][]string
 	lists     map[string]*navidrome.Playlist
-	order     []string // playlist ids, oldest first
+	order     []string
 }
 
 func (f *navidromeFake) scan() {
@@ -121,7 +112,6 @@ func (f *navidromeFake) login(_ context.Context, user, password string) (recs.Se
 	return &navidromeSession{f, user}, nil
 }
 
-// listsOf are the user's playlists as Navidrome would show them: name and the paths of its songs.
 func (f *navidromeFake) listsOf(user string) []navidrome.Playlist {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -221,8 +211,6 @@ func (s *navidromeSession) UpdatePlaylist(_ context.Context, id, name string, pu
 	return nil
 }
 
-// ---- ListenBrainz ----
-
 type listenBrainzFake struct {
 	mu        sync.Mutex
 	listeners map[string][]listenbrainz.Summary
@@ -230,7 +218,6 @@ type listenBrainzFake struct {
 	n         int
 }
 
-// publish gives a listener a new playlist of a type and returns its link.
 func (f *listenBrainzFake) publish(listener, patch string, at time.Time, tracks ...track.Track) string {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -262,18 +249,15 @@ func (f *listenBrainzFake) Playlist(_ context.Context, id string) (*listenbrainz
 	return p, nil
 }
 
-// ---- the catalogue (Monochrome) ----
-
 type catalogue struct {
 	mu      sync.Mutex
 	known   []match.Candidate
 	stocked map[string]bool
 	n       int
-	hold    chan struct{} // downloads wait here while set
-	waiting chan string   // told the ISRC of each download that is held
+	hold    chan struct{}
+	waiting chan string
 }
 
-// know lists a recording in search results; stock also makes it downloadable.
 func (c *catalogue) know(t track.Track) string {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -349,12 +333,10 @@ func (c *catalogue) Download(ctx context.Context, t monochrome.Track, w io.Write
 
 func (c *catalogue) Artwork(context.Context, monochrome.Track) ([]byte, error) { return nil, nil }
 
-// ---- Soulseek ----
-
 type soulseekFake struct {
 	t      *testing.T
 	mu     sync.Mutex
-	shared map[string]bool // titles some user shares
+	shared map[string]bool
 }
 
 func (f *soulseekFake) Fetch(_ context.Context, t track.Track, progress func(done, total int64)) (string, error) {
@@ -375,8 +357,6 @@ func (f *soulseekFake) Fetch(_ context.Context, t track.Track, progress func(don
 	return p, nil
 }
 
-// ---- Spotify ----
-
 type spotifyFake struct {
 	mu    sync.Mutex
 	lists map[string]*spotify.Collection
@@ -393,8 +373,6 @@ func (f *spotifyFake) Fetch(_ context.Context, ref spotify.Ref) (*spotify.Collec
 }
 
 const spotifyList = "37i9dQZF1DWXRqgorJj26U"
-
-// ---- the world ----
 
 type world struct {
 	t    *testing.T
@@ -438,7 +416,6 @@ func newWorldWithKey(t *testing.T, key string) *world {
 	return w
 }
 
-// boot starts dredge on the database and music folder, as a process start does.
 func (w *world) boot() {
 	layout := library.Layout{Root: w.root, SinglesDir: "Singles"}
 	w.jobs = jobs.NewManager(jobs.NewStore(w.conn), jobs.Deps{
@@ -456,7 +433,6 @@ func (w *world) boot() {
 	w.stop = func() { cancel(); <-done }
 }
 
-// restart stops dredge where it is and starts it again.
 func (w *world) restart() {
 	w.stop()
 	w.boot()
@@ -477,7 +453,6 @@ func (w *world) call(method, path, body string) (int, string) {
 	return rec.Code, rec.Body.String()
 }
 
-// addUser sets a user up on the settings page, following the weekly exploration.
 func (w *world) addUser(name string) {
 	w.t.Helper()
 	body := fmt.Sprintf(`{"navidrome_user":%q,"navidrome_password":%q,"listenbrainz_user":%q}`, name, name+"-pw", name+"-lb")
@@ -504,7 +479,6 @@ func (w *world) status() recs.Status {
 	return st
 }
 
-// settle waits until the job queue is empty.
 func (w *world) settle() {
 	w.t.Helper()
 	deadline := time.Now().Add(10 * time.Second)
@@ -529,8 +503,6 @@ func (w *world) settle() {
 	}
 }
 
-// check is one look at ListenBrainz with everything that follows from it:
-// new playlists are fetched and their tracks downloaded.
 func (w *world) check() {
 	w.t.Helper()
 	if err := w.recs.Poll(context.Background()); err != nil {
@@ -539,7 +511,6 @@ func (w *world) check() {
 	w.settle()
 }
 
-// sync is Navidrome's scan followed by dredge's next round.
 func (w *world) sync() {
 	w.t.Helper()
 	w.nd.scan()
@@ -561,7 +532,6 @@ func (w *world) mustExpire(now time.Time) {
 	}
 }
 
-// lookForWanted has the wanted list checked, and waits for what that queues.
 func (w *world) lookForWanted(until func() bool) {
 	w.t.Helper()
 	w.jobs.CheckWanted()
@@ -595,7 +565,6 @@ func (w *world) exists(rel string) bool {
 	return err == nil
 }
 
-// files are the audio files in the library, without the trash.
 func (w *world) files() []string {
 	w.t.Helper()
 	out := []string{}
@@ -629,7 +598,6 @@ func (w *world) provisional() map[string]jobs.Provisional {
 	return out
 }
 
-// onlyList is the user's one Navidrome playlist.
 func (w *world) onlyList(user string) navidrome.Playlist {
 	w.t.Helper()
 	ls := w.nd.listsOf(user)

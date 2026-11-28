@@ -20,7 +20,6 @@ func gcm(secret string) (cipher.AEAD, error) {
 	return cipher.NewGCM(block)
 }
 
-// seal encrypts text under a key derived from secret.
 func seal(secret, text string) ([]byte, error) {
 	a, err := gcm(secret)
 	if err != nil {

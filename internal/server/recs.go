@@ -24,7 +24,6 @@ func (a *api) recsRoutes(r chi.Router) {
 }
 
 func recsFail(w http.ResponseWriter, err error) {
-	// the sentinel's own text is noise to someone reading the page
 	msg := err.Error()
 	for _, e := range []error{recs.ErrInvalid, recs.ErrOff} {
 		msg = strings.TrimPrefix(msg, e.Error()+": ")
@@ -51,7 +50,6 @@ func (a *api) recsStatus(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, st)
 }
 
-// recsCheck has ListenBrainz asked now, then playlists synced and expiry run.
 func (a *api) recsCheck(w http.ResponseWriter, _ *http.Request) {
 	a.Recs.CheckNow()
 	w.WriteHeader(http.StatusAccepted)

@@ -10,9 +10,6 @@ import (
 	"github.com/jigsmiths/dredge/internal/navidrome"
 )
 
-// TestLiveSync copies a playlist to a real Navidrome, twice. It needs a test
-// server: DREDGE_TEST_NAVIDROME_URL, _USER and _PASSWORD, and in _PATHS the
-// comma-separated library paths of files that server has indexed.
 func TestLiveSync(t *testing.T) {
 	url, user, password := os.Getenv("DREDGE_TEST_NAVIDROME_URL"), os.Getenv("DREDGE_TEST_NAVIDROME_USER"), os.Getenv("DREDGE_TEST_NAVIDROME_PASSWORD")
 	paths := strings.Split(os.Getenv("DREDGE_TEST_NAVIDROME_PATHS"), ",")

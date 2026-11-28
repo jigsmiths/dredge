@@ -11,6 +11,8 @@ import (
 	"sort"
 	"strings"
 	"time"
+
+	"github.com/jigsmiths/dredge/internal/jobs"
 )
 
 const (
@@ -19,7 +21,6 @@ const (
 	trashDays = 7
 )
 
-// Due is a file that will be removed unless someone keeps it.
 type Due struct {
 	Path       string    `json:"path"`
 	UnlistedAt time.Time `json:"unlisted_at"`
@@ -53,9 +54,7 @@ func (s store) untrash(ctx context.Context, trashPath string) error {
 	return err
 }
 
-// abs is the file for a path relative to the library root, or false for a path
-// that would leave the library.
-func (s *Service) abs(rel string) (string, bool) {
+func (s *Service) insideLibrary(rel string) (string, bool) {
 	root := filepath.Clean(s.opt.Layout.Root)
 	p := filepath.Join(root, filepath.FromSlash(rel))
 	if rel == "" || root == "." || root == "" || !strings.HasPrefix(p, root+string(filepath.Separator)) {
@@ -64,7 +63,6 @@ func (s *Service) abs(rel string) (string, bool) {
 	return p, true
 }
 
-// Due lists the unkept files no current playlist has, soonest to expire first.
 func (s *Service) Due(ctx context.Context, _ time.Time) ([]Due, error) {
 	set, err := s.st.settings(ctx)
 	if err != nil {
@@ -84,13 +82,6 @@ func (s *Service) Due(ctx context.Context, _ time.Time) ([]Due, error) {
 	return out, nil
 }
 
-// Expire lets go of files that were fetched for a recommendation and that
-// nobody kept. A file goes only when all of this holds: dredge recorded
-// downloading it for a recommendation, no normal request has found it since,
-// no configured user has starred it, no user's current playlist has it, the
-// grace period has passed since it left the last one, and it is still the file
-// dredge wrote. It is moved to the trash folder, and deleted from there a week
-// later. If any user's stars cannot be read, nothing is removed.
 func (s *Service) Expire(ctx context.Context, now time.Time) error {
 	set, err := s.st.settings(ctx)
 	if err != nil {
@@ -151,14 +142,13 @@ func (s *Service) Expire(ctx context.Context, now time.Time) error {
 		if p.KeptAt != nil {
 			continue
 		}
-		file, ok := s.abs(p.Path)
+		file, ok := s.insideLibrary(p.Path)
 		if !ok {
 			continue
 		}
 		fi, err := os.Lstat(file)
 		switch {
 		case errors.Is(err, fs.ErrNotExist):
-			// moved, renamed or deleted by someone: no longer dredge's concern
 			errs = append(errs, s.opt.Jobs.DropProvisional(ctx, p.Path))
 			continue
 		case err != nil:
@@ -176,15 +166,13 @@ func (s *Service) Expire(ctx context.Context, now time.Time) error {
 			continue
 		case now.Sub(*p.UnlistedAt) < grace:
 			continue
-		case p.Size <= 0:
-			continue // written before sizes were recorded, so it cannot be told apart from someone's own file
-		case !fi.Mode().IsRegular() || fi.Size() != p.Size:
+		case !p.SizeKnown():
+			continue
+		case !sameFileDredgeWrote(fi, p):
 			slog.Info("a recommendation's file was replaced and is left alone", "path", p.Path)
 			errs = append(errs, s.opt.Jobs.DropProvisional(ctx, p.Path))
 			continue
 		}
-		// A star is matched by path. Unless Navidrome knows this file by the same
-		// path, a star on it would have gone unseen, so it stays.
 		known, err := s.indexed(ctx, sessions, p.Path)
 		if err != nil {
 			errs = append(errs, err)
@@ -208,7 +196,19 @@ func (s *Service) Expire(ctx context.Context, now time.Time) error {
 	return errors.Join(errs...)
 }
 
-// indexed reports whether Navidrome, as any configured user, has the file at this path.
+func sameFileDredgeWrote(fi fs.FileInfo, p jobs.Provisional) bool {
+	return fi.Mode().IsRegular() && fi.Size() == p.Size
+}
+
+func moveWithoutReplacing(src, dst string) error {
+	if err := os.Link(src, dst); err != nil {
+		return err
+	}
+	return os.Remove(src)
+}
+
+func removeDirIfEmpty(dir string) { _ = os.Remove(dir) }
+
 func (s *Service) indexed(ctx context.Context, sessions []Session, path string) (bool, error) {
 	for _, sess := range sessions {
 		_, ok, err := sess.SongByPath(ctx, path)
@@ -222,17 +222,16 @@ func (s *Service) indexed(ctx context.Context, sessions []Session, path string) 
 	return false, nil
 }
 
-// toTrash moves one provisional file out of the library. It never overwrites.
 func (s *Service) toTrash(ctx context.Context, rel, file string, now time.Time) error {
 	trashRel := TrashDir + "/" + rel
-	dst, ok := s.abs(trashRel)
+	dst, ok := s.insideLibrary(trashRel)
 	if !ok {
 		return nil
 	}
 	if _, err := os.Lstat(dst); err == nil {
 		ext := filepath.Ext(trashRel)
 		trashRel = strings.TrimSuffix(trashRel, ext) + "." + now.UTC().Format("20060102T150405") + ext
-		if dst, ok = s.abs(trashRel); !ok {
+		if dst, ok = s.insideLibrary(trashRel); !ok {
 			return nil
 		}
 		if _, err := os.Lstat(dst); err == nil {
@@ -242,20 +241,18 @@ func (s *Service) toTrash(ctx context.Context, rel, file string, now time.Time) 
 	if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
 		return err
 	}
-	// recorded first: a crash in between leaves a row for a file that is not there, which purge forgives
 	if err := s.st.trash(ctx, trashRel, rel, now); err != nil {
 		return err
 	}
-	if err := os.Rename(file, dst); err != nil {
+	if err := moveWithoutReplacing(file, dst); err != nil {
 		_ = s.st.untrash(ctx, trashRel)
 		return fmt.Errorf("moving %s to the trash: %w", rel, err)
 	}
-	_ = os.Remove(filepath.Dir(file)) // only succeeds when the artist folder is now empty
+	removeDirIfEmpty(filepath.Dir(file))
 	slog.Info("unkept recommendation moved to the trash", "path", rel, "trash", trashRel)
 	return s.opt.Jobs.DropProvisional(ctx, rel)
 }
 
-// purge deletes what dredge itself put in the trash a week or more ago.
 func (s *Service) purge(ctx context.Context, now time.Time) error {
 	old, err := s.st.trashedBefore(ctx, now.Add(-trashDays*24*time.Hour))
 	if err != nil {
@@ -263,7 +260,7 @@ func (s *Service) purge(ctx context.Context, now time.Time) error {
 	}
 	var errs []error
 	for _, rel := range old {
-		file, ok := s.abs(rel)
+		file, ok := s.insideLibrary(rel)
 		if !ok || !strings.HasPrefix(rel, TrashDir+"/") {
 			continue
 		}
@@ -271,7 +268,7 @@ func (s *Service) purge(ctx context.Context, now time.Time) error {
 			errs = append(errs, err)
 			continue
 		}
-		_ = os.Remove(filepath.Dir(file))
+		removeDirIfEmpty(filepath.Dir(file))
 		slog.Info("trash emptied of an old recommendation", "path", rel)
 		errs = append(errs, s.st.untrash(ctx, rel))
 	}

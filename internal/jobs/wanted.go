@@ -48,8 +48,6 @@ func (s *Store) AddWanted(ctx context.Context, t track.Track, reason string) err
 	return s.addWanted(ctx, t, reason, "")
 }
 
-// addWanted records why t is wanted. Once someone has asked for a track, a
-// recommendation that lists it too does not make it a recommendation's again.
 func (s *Store) addWanted(ctx context.Context, t track.Track, reason string, origin Origin) error {
 	_, err := s.db.ExecContext(ctx, `INSERT INTO wanted (key, title, artists, album, duration_ms, isrc, source_id, reason, origin, added_at)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)

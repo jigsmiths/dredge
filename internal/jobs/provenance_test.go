@@ -53,7 +53,6 @@ func (r *rig) members(playlist string) map[string]Member {
 
 const uprisingISRC = "GBAHT0900320"
 
-// uprisingRig knows Uprising under an ISRC a picked job accepts, not yet in stock.
 func uprisingRig(t *testing.T) *rig {
 	r := newRig(t)
 	r.search.results["Muse uprising"] = []match.Candidate{cand(uprisingISRC, "Uprising", "Muse")}
@@ -192,7 +191,6 @@ func TestATrackANormalJobAlsoWantsIsNotProvisionalButStillJoinsThePlaylist(t *te
 	if w := r.wanted()["Uprising"]; w.Origin != "" {
 		t.Fatalf("Uprising = %+v, want no origin once a normal job wants it", w)
 	}
-	// a later recommendation does not take it back
 	r.recommend(lbLink2)
 	if w := r.wanted()["Uprising"]; w.Origin != "" {
 		t.Fatalf("Uprising = %+v, want it to stay without an origin", w)
@@ -212,7 +210,6 @@ func TestAWantedRecommendationTrackTheLibraryGainsJoinsItsPlaylist(t *testing.T)
 	r.start()
 	r.recommend(lbLink)
 	r.stockUprising()
-	// someone picks it by hand before the next look
 	j, _, err := r.m.SubmitTrack(context.Background(), uprisingISRC, "Uprising", []string{"Muse"})
 	if err != nil {
 		t.Fatal(err)

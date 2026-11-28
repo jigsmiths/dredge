@@ -299,8 +299,6 @@ func (s *session) get(ctx context.Context, e *env) error {
 	return nil
 }
 
-// keepFound keeps the files this run found in the library that were only
-// there for a recommendation: now someone has asked for them.
 func (s *session) keepFound(ctx context.Context, results []download.Result) error {
 	st := jobs.NewStore(s.d.conn)
 	ctx = context.WithoutCancel(ctx)

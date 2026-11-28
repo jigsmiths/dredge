@@ -10,23 +10,19 @@ type UserStatus struct {
 	Playlists []Current `json:"playlists"`
 }
 
-// Status is what the page shows about recommendations.
 type Status struct {
-	Ready     string       `json:"ready"` // what is still missing; empty when nothing
-	On        bool         `json:"on"`    // set up, with at least one user
+	Ready     string       `json:"ready"`
+	On        bool         `json:"on"`
 	CheckedAt *time.Time   `json:"checked_at,omitempty"`
 	DryRun    bool         `json:"dry_run"`
 	GraceDays int          `json:"grace_days"`
 	Users     []UserStatus `json:"users"`
 
-	Provisional int   `json:"provisional"` // files on trial
+	Provisional int   `json:"provisional"`
 	Kept        int   `json:"kept"`
 	Trash       int   `json:"trash"`
-	Due         []Due `json:"due"` // soonest first, at most 50
+	Due         []Due `json:"due"`
 
-	// Unindexed counts files that were due but stayed, because Navidrome does
-	// not know them by dredge's path. More than a few means the two see the
-	// library under different folders.
 	Unindexed int `json:"unindexed"`
 }
 

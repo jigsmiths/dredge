@@ -37,9 +37,7 @@
     const t = setInterval(async () => {
       try {
         status = await api.recStatus();
-      } catch {
-        // the next round tries again
-      }
+      } catch {}
     }, 5000);
     return () => clearInterval(t);
   });
@@ -68,7 +66,6 @@
     form = blank();
   }
 
-  // run does one change, then shows what the server now holds
   async function run(what: string, f: () => Promise<unknown>) {
     busy = true;
     saved = "";

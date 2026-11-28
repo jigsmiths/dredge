@@ -135,15 +135,13 @@ var (
 	errNotFound = errors.New("listenbrainz: not found")
 )
 
-// Summary is a playlist as a listing shows it, without its tracks.
 type Summary struct {
 	ID    string
 	Name  string
-	Patch string // what made it, such as weekly-exploration
+	Patch string
 	Date  time.Time
 }
 
-// CreatedFor lists the newest playlists ListenBrainz made for a user, newest first.
 func (c *Client) CreatedFor(ctx context.Context, user string) ([]Summary, error) {
 	var doc struct {
 		Playlists []struct {

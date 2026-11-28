@@ -43,7 +43,6 @@ func New(base string, hc *http.Client) *Client {
 	return &Client{base: strings.TrimRight(base, "/"), http: hc}
 }
 
-// Session is one logged-in user.
 type Session struct {
 	c                       *Client
 	user, token, salt, hash string
@@ -69,7 +68,6 @@ func (c *Client) do(req *http.Request, out any) (int, error) {
 	return resp.StatusCode, nil
 }
 
-// Login checks the password and returns a session for the user.
 func (c *Client) Login(ctx context.Context, user, password string) (*Session, error) {
 	in, err := json.Marshal(map[string]string{"username": user, "password": password})
 	if err != nil {
@@ -133,8 +131,6 @@ func (s *Session) songs(ctx context.Context, filter url.Values) ([]Song, error) 
 	}
 }
 
-// SongByPath is the song Navidrome has indexed for the file at path, which is
-// relative to the library root. ok is false until Navidrome has scanned it.
 func (s *Session) SongByPath(ctx context.Context, path string) (Song, bool, error) {
 	want := norm.NFC.String(path)
 	// the filter matches by prefix
@@ -181,8 +177,6 @@ type subsonicReply struct {
 	Playlist subsonicPlaylist `json:"playlist"`
 }
 
-// call posts a Subsonic request as a form, which keeps the credentials and a
-// long list of songs out of the URL.
 func (s *Session) call(ctx context.Context, endpoint string, params url.Values) (subsonicReply, error) {
 	form := url.Values{"u": {s.user}, "t": {s.hash}, "s": {s.salt}, "v": {"1.16.1"}, "c": {"dredge"}, "f": {"json"}}
 	for k, v := range params {

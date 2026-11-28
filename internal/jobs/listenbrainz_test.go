@@ -20,7 +20,7 @@ const (
 type fakeListenBrainz struct {
 	mu     sync.Mutex
 	seen   []string
-	tracks []track.Track // instead of the usual three
+	tracks []track.Track
 }
 
 func (f *fakeListenBrainz) Playlist(_ context.Context, id string) (*listenbrainz.Playlist, error) {
