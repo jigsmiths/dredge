@@ -1,7 +1,9 @@
 <script lang="ts">
-  import { api, type RecConfig, type RecUser, type RecUserInput } from "./api";
+  import { api, ago, type RecConfig, type RecStatus, type RecUser, type RecUserInput } from "./api";
 
   let cfg = $state<RecConfig | null>(null);
+  let status = $state<RecStatus | null>(null);
+  let checking = $state(false);
   let error = $state("");
   let saved = $state("");
   let busy = $state(false);
@@ -23,12 +25,37 @@
   async function load() {
     try {
       cfg = await api.recs();
+      status = await api.recStatus();
       error = "";
     } catch (e) {
       error = (e as Error).message;
     }
   }
   load();
+
+  $effect(() => {
+    const t = setInterval(async () => {
+      try {
+        status = await api.recStatus();
+      } catch {
+        // the next round tries again
+      }
+    }, 5000);
+    return () => clearInterval(t);
+  });
+
+  async function checkNow() {
+    checking = true;
+    try {
+      await api.recCheck();
+      setTimeout(() => (checking = false), 5000);
+    } catch (e) {
+      checking = false;
+      error = (e as Error).message;
+    }
+  }
+
+  const day = (iso: string) => new Date(iso).toLocaleDateString();
 
   function edit(u: RecUser) {
     editing = u.id;
@@ -82,6 +109,44 @@
 {#if cfg}
   {#if cfg.ready}
     <p class="error">Not set up yet: {cfg.ready}.</p>
+  {/if}
+
+  {#if status}
+    <div class="heading">
+      <h2>Now</h2>
+      <button class="small" onclick={checkNow} disabled={checking || !status.on}
+        >{checking ? "Checking" : "Check now"}</button
+      >
+    </div>
+    <p class="muted">
+      {#if !status.on}Off until a user is added.{:else if status.checked_at}ListenBrainz checked {ago(status.checked_at)}.{:else}ListenBrainz
+        not checked yet.{/if}
+      {status.provisional} on trial, {status.kept} kept, {status.trash} in the trash.
+    </p>
+    {#each status.users as u (u.id)}
+      {#each u.playlists as p (p.type)}
+        <div class="user">
+          <span class="name">{label(p.type)} ({u.navidrome_user})</span>
+          <span class="muted"
+            >{p.name} · {p.synced} of {p.total} in Navidrome{#if p.synced_at} · synced {ago(p.synced_at)}{/if}</span
+          >
+        </div>
+      {:else}
+        <p class="muted">{u.navidrome_user}: no playlist found yet.</p>
+      {/each}
+    {/each}
+    {#if status.due.length}
+      <h2>{status.dry_run ? "Would be removed (dry run)" : "Will be removed"}</h2>
+      <p class="muted">
+        In no current playlist, not starred and not asked for. Star a track in Navidrome to keep it.
+      </p>
+      {#each status.due as d (d.path)}
+        <div class="user">
+          <span class="name">{d.path}</span>
+          <span class="muted">after {day(d.expires_at)}</span>
+        </div>
+      {/each}
+    {/if}
   {/if}
 
   <h2>Users</h2>
@@ -156,6 +221,11 @@
     margin-bottom: 0.3rem;
     background: #1b1b1b;
     border-radius: 6px;
+  }
+  .heading {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
   }
   .stack {
     display: flex;

@@ -14,6 +14,8 @@ import (
 )
 
 func (a *api) recsRoutes(r chi.Router) {
+	r.Get("/", a.recsStatus)
+	r.Post("/check", a.recsCheck)
 	r.Get("/settings", a.recsSettings)
 	r.Put("/settings", a.saveRecsSettings)
 	r.Post("/users", a.saveRecsUser)
@@ -38,6 +40,21 @@ func recsFail(w http.ResponseWriter, err error) {
 		slog.Error("api", "err", err)
 		writeError(w, http.StatusInternalServerError, "internal error")
 	}
+}
+
+func (a *api) recsStatus(w http.ResponseWriter, r *http.Request) {
+	st, err := a.Recs.Status(r.Context())
+	if err != nil {
+		recsFail(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, st)
+}
+
+// recsCheck has ListenBrainz asked now, then playlists synced and expiry run.
+func (a *api) recsCheck(w http.ResponseWriter, _ *http.Request) {
+	a.Recs.CheckNow()
+	w.WriteHeader(http.StatusAccepted)
 }
 
 func (a *api) recsSettings(w http.ResponseWriter, r *http.Request) {

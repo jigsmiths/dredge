@@ -54,6 +54,30 @@ export type RecSettings = { grace_days: number; dry_run: boolean; check_interval
 
 export type RecConfig = { ready: string; types: string[]; settings: RecSettings; users: RecUser[] };
 
+export type RecPlaylist = {
+  type: string;
+  playlist: string;
+  name: string;
+  navidrome_id?: string;
+  synced: number;
+  total: number;
+  found_at: string;
+  synced_at?: string;
+};
+
+export type RecStatus = {
+  ready: string;
+  on: boolean;
+  checked_at?: string;
+  dry_run: boolean;
+  grace_days: number;
+  users: (RecUser & { playlists: RecPlaylist[] })[];
+  provisional: number;
+  kept: number;
+  trash: number;
+  due: { path: string; unlisted_at: string; expires_at: string }[];
+};
+
 export class Unauthorized extends Error {}
 
 const keyName = "dredge-api-key";
@@ -95,6 +119,8 @@ export const api = {
   checkWanted: () => call<void>("POST", "/wanted/check"),
   unwant: (id: number) => call<void>("DELETE", `/wanted/${id}`),
   recs: () => call<RecConfig>("GET", "/recs/settings"),
+  recStatus: () => call<RecStatus>("GET", "/recs"),
+  recCheck: () => call<void>("POST", "/recs/check"),
   saveRecSettings: (s: RecSettings) => call<RecSettings>("PUT", "/recs/settings", s),
   saveRecUser: (u: RecUserInput, id?: number) =>
     id ? call<RecUser>("PUT", `/recs/users/${id}`, u) : call<RecUser>("POST", "/recs/users", u),

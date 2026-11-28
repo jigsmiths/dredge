@@ -114,6 +114,25 @@ func TestRecsSettingsCanBeChanged(t *testing.T) {
 	}
 }
 
+func TestRecsStatusAndCheckNow(t *testing.T) {
+	h := recsServer(t, "k")
+	key := []string{"X-Api-Key", "k"}
+	code, m, raw := call(t, h, "GET", "/api/recs", "", key...)
+	if code != http.StatusOK || m["on"] != false || m["dry_run"] != true || !strings.Contains(raw, `"users":[]`) || !strings.Contains(raw, `"due":[]`) {
+		t.Errorf("status: %d %s", code, raw)
+	}
+	call(t, h, "POST", "/api/recs/users", alice, key...)
+	if _, m, raw := call(t, h, "GET", "/api/recs", "", key...); m["on"] != true || !strings.Contains(raw, `"playlists":[]`) || strings.Contains(raw, "password") {
+		t.Errorf("status with a user: %s", raw)
+	}
+	if code, _, _ := call(t, h, "POST", "/api/recs/check", "", key...); code != http.StatusAccepted {
+		t.Errorf("check = %d, want 202", code)
+	}
+	if code, _, _ := call(t, h, "GET", "/api/recs", ""); code != http.StatusUnauthorized {
+		t.Errorf("status without the key = %d, want 401", code)
+	}
+}
+
 func TestWithoutRecsTheRoutesAreNotThere(t *testing.T) {
 	h := newServer(t, "")
 	if code, _, _ := call(t, h, "GET", "/api/recs/settings", ""); code != http.StatusNotFound {

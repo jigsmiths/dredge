@@ -66,6 +66,8 @@ Files are written 0644 in 0755 folders. Run as the user that owns the library (u
 | `POST /api/wanted/check` | look for every wanted track now; 202 |
 | `DELETE /api/wanted/{id}` | stop looking for a track |
 | `POST /api/scan` | re-index the library |
+| `GET /api/recs` | recommendations now: users with their current playlists, how many files are on trial, kept and in the trash, and `due`, what is removed next |
+| `POST /api/recs/check` | ask ListenBrainz now, then sync and expire; 202 |
 | `GET /api/recs/settings` | recommendation users and settings, and `ready`: what is still missing, empty when nothing |
 | `PUT /api/recs/settings` | `{"grace_days", "dry_run", "check_interval"}` |
 | `POST /api/recs/users` | `{"navidrome_user", "navidrome_password", "listenbrainz_user", "follow"}`; 201, or 400 when Navidrome refuses the login or ListenBrainz does not know the user |
@@ -119,6 +121,8 @@ just check          # gofmt, lint and tests, as CI and the pre-commit hook run t
 just live           # smoke-test the real Spotify, ListenBrainz and Monochrome (network)
 just build          # builds web/ then the binary
 ```
+
+`just live` also syncs a playlist to a test Navidrome when `DREDGE_TEST_NAVIDROME_URL`, `_USER`, `_PASSWORD` and `_PATHS` (two library paths that server has indexed, comma-separated) are set. Use a throwaway server: it creates a playlist there.
 
 Commits follow [conventional commits](https://www.conventionalcommits.org/) and are enforced by the hooks. After CI passes on `main`, the release workflow tags the next version with `svu` and publishes binaries and `ghcr.io/jigsmiths/dredge` with GoReleaser.
 
