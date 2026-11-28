@@ -23,6 +23,11 @@ type Status struct {
 	Kept        int   `json:"kept"`
 	Trash       int   `json:"trash"`
 	Due         []Due `json:"due"` // soonest first, at most 50
+
+	// Unindexed counts files that were due but stayed, because Navidrome does
+	// not know them by dredge's path. More than a few means the two see the
+	// library under different folders.
+	Unindexed int `json:"unindexed"`
 }
 
 const maxDue = 50
@@ -42,6 +47,9 @@ func (s *Service) Status(ctx context.Context) (Status, error) {
 	}
 	out := Status{Ready: s.Ready(), DryRun: set.DryRun, GraceDays: set.GraceDays, Users: []UserStatus{}}
 	out.On = out.Ready == "" && len(users) > 0
+	s.mu.Lock()
+	out.Unindexed = s.unindexed
+	s.mu.Unlock()
 	if t := s.Checked(ctx); !t.IsZero() {
 		out.CheckedAt = &t
 	}

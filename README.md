@@ -99,7 +99,8 @@ A recommendation is a trial. At every look at ListenBrainz, dredge also lets go 
 - no link, picked track or `dredge get` has found it since;
 - no configured user has starred it in Navidrome;
 - it is in no user's current playlist, and has not been for `grace_days` (14 unless changed);
-- it is still the file dredge wrote, by its size.
+- it is still the file dredge wrote, by its size;
+- Navidrome has it indexed under the same path. A star is matched by path, so if Navidrome sees the library under another folder, nothing is removed and `unindexed` in `GET /api/recs` counts the files left alone.
 
 A file someone moved, renamed or replaced is forgotten and never touched. If any user's stars cannot be read, nothing is removed in that round. Removing means moving the file to `.dredge-trash/` under the library root, which Navidrome and dredge both skip; a week later dredge deletes it from there. To get one back within that week, move it out of the trash by hand. `dry_run` is on until switched off on the page: dredge then only logs what it would remove.
 

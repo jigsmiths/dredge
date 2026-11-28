@@ -52,7 +52,9 @@ type Service struct {
 	mu    sync.Mutex
 	songs map[string]string // library path to Navidrome song id
 	force bool              // ask ListenBrainz on the next round, whatever the interval
-	kick  chan struct{}
+	// files the last expiry left alone because Navidrome did not know them
+	unindexed int
+	kick      chan struct{}
 }
 
 func New(opt Options) *Service {

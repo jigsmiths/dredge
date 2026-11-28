@@ -74,8 +74,45 @@ func expiring(t *testing.T) *rig {
 	r := newRig(t)
 	r.live()
 	r.provisional(barracuda)
+	r.nd.index(barracuda)
 	r.current(r.user("alice"), weekly, uprising)
 	return r
+}
+
+// A star only keeps a file when Navidrome names it by the same path. If the
+// two see the library differently, a starred file would look unstarred.
+func TestNothingIsTrashedWhenNavidromeKnowsTheLibraryByOtherPaths(t *testing.T) {
+	r := newRig(t)
+	r.live()
+	r.provisional(barracuda)
+	r.current(r.user("alice"), weekly, uprising)
+	r.nd.index("music/" + barracuda)
+	r.nd.mu.Lock()
+	r.nd.starred["alice"] = []string{"music/" + barracuda}
+	r.nd.mu.Unlock()
+	r.expire(t0)
+	r.expire(days(30))
+	if !r.exists(barracuda) || r.exists(".dredge-trash/"+barracuda) {
+		t.Error("a file Navidrome does not know by dredge's path was moved")
+	}
+	if _, ok := r.rows()[barracuda]; !ok {
+		t.Error("the file was dropped from the provisional table")
+	}
+	st, err := r.s.Status(context.Background())
+	if err != nil || st.Unindexed != 1 {
+		t.Errorf("status unindexed = %d, %v; want the mismatch to show", st.Unindexed, err)
+	}
+}
+
+func TestAFileNavidromeHasNotIndexedIsNotTrashedInADryRunEither(t *testing.T) {
+	r := newRig(t)
+	r.provisional(barracuda)
+	r.current(r.user("alice"), weekly, uprising)
+	r.expire(t0)
+	r.expire(days(30))
+	if st, _ := r.s.Status(context.Background()); st.Unindexed != 1 || !r.exists(barracuda) {
+		t.Errorf("unindexed = %d, exists = %v", st.Unindexed, r.exists(barracuda))
+	}
 }
 
 func TestAFileInACurrentPlaylistStays(t *testing.T) {

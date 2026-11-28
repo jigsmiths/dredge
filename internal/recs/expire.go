@@ -100,11 +100,13 @@ func (s *Service) Expire(ctx context.Context, now time.Time) error {
 	if err != nil || len(users) == 0 {
 		return err
 	}
+	var sessions []Session
 	for _, u := range users {
 		sess, err := s.session(ctx, u)
 		if err != nil {
 			return fmt.Errorf("nothing expires: %s: %w", u.NavidromeUser, err)
 		}
+		sessions = append(sessions, sess)
 		starred, err := sess.Starred(ctx)
 		if err != nil {
 			return fmt.Errorf("nothing expires: stars of %s: %w", u.NavidromeUser, err)
@@ -139,6 +141,12 @@ func (s *Service) Expire(ctx context.Context, now time.Time) error {
 	}
 	grace := time.Duration(set.GraceDays) * 24 * time.Hour
 	var errs []error
+	unindexed := 0
+	defer func() {
+		s.mu.Lock()
+		s.unindexed = unindexed
+		s.mu.Unlock()
+	}()
 	for _, p := range rows {
 		if p.KeptAt != nil {
 			continue
@@ -175,6 +183,18 @@ func (s *Service) Expire(ctx context.Context, now time.Time) error {
 			errs = append(errs, s.opt.Jobs.DropProvisional(ctx, p.Path))
 			continue
 		}
+		// A star is matched by path. Unless Navidrome knows this file by the same
+		// path, a star on it would have gone unseen, so it stays.
+		known, err := s.indexed(ctx, sessions, p.Path)
+		if err != nil {
+			errs = append(errs, err)
+			continue
+		}
+		if !known {
+			unindexed++
+			slog.Warn("not removed: Navidrome does not know this file by dredge's path, so a star on it could not be seen", "path", p.Path)
+			continue
+		}
 		if set.DryRun {
 			slog.Info("dry run: would remove an unkept recommendation", "path", p.Path, "unlisted", p.UnlistedAt.Format(time.DateOnly))
 			continue
@@ -186,6 +206,20 @@ func (s *Service) Expire(ctx context.Context, now time.Time) error {
 		errs = append(errs, s.purge(ctx, now))
 	}
 	return errors.Join(errs...)
+}
+
+// indexed reports whether Navidrome, as any configured user, has the file at this path.
+func (s *Service) indexed(ctx context.Context, sessions []Session, path string) (bool, error) {
+	for _, sess := range sessions {
+		_, ok, err := sess.SongByPath(ctx, path)
+		if err != nil {
+			return false, err
+		}
+		if ok {
+			return true, nil
+		}
+	}
+	return false, nil
 }
 
 // toTrash moves one provisional file out of the library. It never overwrites.

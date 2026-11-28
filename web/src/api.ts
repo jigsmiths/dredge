@@ -76,6 +76,7 @@ export type RecStatus = {
   kept: number;
   trash: number;
   due: { path: string; unlisted_at: string; expires_at: string }[];
+  unindexed: number;
 };
 
 export class Unauthorized extends Error {}

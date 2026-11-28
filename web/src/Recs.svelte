@@ -123,6 +123,13 @@
         not checked yet.{/if}
       {status.provisional} on trial, {status.kept} kept, {status.trash} in the trash.
     </p>
+    {#if status.unindexed}
+      <p class="error">
+        {status.unindexed} due {status.unindexed === 1 ? "file was" : "files were"} left alone because Navidrome does not
+        know {status.unindexed === 1 ? "it" : "them"} under the same path. If that stays so, dredge and Navidrome see the
+        library under different folders.
+      </p>
+    {/if}
     {#each status.users as u (u.id)}
       {#each u.playlists as p (p.type)}
         <div class="user">
