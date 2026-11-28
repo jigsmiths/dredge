@@ -36,26 +36,26 @@ type Options struct {
 	Login        func(ctx context.Context, user, password string) (Session, error)
 	ListenBrainz ListenBrainz
 	Secret       string
-	Open         bool
+	NoAPIKey     bool
 	Layout       library.Layout
 	SyncEvery    time.Duration
 }
 
-var Types = []string{"weekly-exploration", "weekly-jams", "daily-jams"}
+var FollowableTypes = []string{"weekly-exploration", "weekly-jams", "daily-jams"}
 
 type Service struct {
 	opt Options
 	st  store
 
-	mu        sync.Mutex
-	songs     map[string]string
-	force     bool
-	unindexed int
-	kick      chan struct{}
+	mu           sync.Mutex
+	songIDByPath map[string]string
+	force        bool
+	unindexed    int
+	kick         chan struct{}
 }
 
 func New(opt Options) *Service {
-	return &Service{opt: opt, st: store{opt.DB}, songs: map[string]string{}, kick: make(chan struct{}, 1)}
+	return &Service{opt: opt, st: store{opt.DB}, songIDByPath: map[string]string{}, kick: make(chan struct{}, 1)}
 }
 
 func (s *Service) Ready() string {
@@ -64,7 +64,7 @@ func (s *Service) Ready() string {
 		return "set DREDGE_NAVIDROME_URL to the address of Navidrome"
 	case s.opt.Secret == "":
 		return "set DREDGE_SECRET_KEY, which encrypts the stored passwords"
-	case s.opt.Open:
+	case s.opt.NoAPIKey:
 		return "set DREDGE_API_KEY first: without it anyone who can reach dredge could change these users"
 	}
 	return ""
@@ -75,8 +75,16 @@ func (s *Service) Settings(ctx context.Context) (Settings, error)  { return s.st
 func (s *Service) Currents(ctx context.Context) ([]Current, error) { return s.st.currents(ctx) }
 func (s *Service) DeleteUser(ctx context.Context, id int64) error  { return s.st.deleteUser(ctx, id) }
 
+type Refusal struct {
+	Kind          error
+	MessageToShow string
+}
+
+func (r *Refusal) Error() string { return r.Kind.Error() + ": " + r.MessageToShow }
+func (r *Refusal) Unwrap() error { return r.Kind }
+
 func invalid(format string, args ...any) error {
-	return fmt.Errorf("%w: "+format, append([]any{ErrInvalid}, args...)...)
+	return &Refusal{ErrInvalid, fmt.Sprintf(format, args...)}
 }
 
 func (s *Service) SaveSettings(ctx context.Context, in Settings) error {
@@ -103,15 +111,15 @@ type UserInput struct {
 
 func (s *Service) SaveUser(ctx context.Context, in UserInput) (User, error) {
 	if why := s.Ready(); why != "" {
-		return User{}, fmt.Errorf("%w: %s", ErrOff, why)
+		return User{}, &Refusal{ErrOff, why}
 	}
 	u := User{ID: in.ID, NavidromeUser: strings.TrimSpace(in.NavidromeUser), ListenBrainzUser: strings.TrimSpace(in.ListenBrainzUser), Follow: in.Follow}
 	if len(u.Follow) == 0 {
-		u.Follow = []string{Types[0]}
+		u.Follow = []string{FollowableTypes[0]}
 	}
 	for _, f := range u.Follow {
-		if !slices.Contains(Types, f) {
-			return User{}, invalid("%q is not a playlist type; use %s", f, strings.Join(Types, ", "))
+		if !slices.Contains(FollowableTypes, f) {
+			return User{}, invalid("%q is not a playlist type; use %s", f, strings.Join(FollowableTypes, ", "))
 		}
 	}
 	if u.NavidromeUser == "" || u.ListenBrainzUser == "" {
@@ -220,7 +228,7 @@ func (s *Service) Sync(ctx context.Context) error {
 
 func (s *Service) songID(ctx context.Context, sess Session, path string) (string, bool, error) {
 	s.mu.Lock()
-	id, ok := s.songs[path]
+	id, ok := s.songIDByPath[path]
 	s.mu.Unlock()
 	if ok {
 		return id, true, nil
@@ -230,7 +238,7 @@ func (s *Service) songID(ctx context.Context, sess Session, path string) (string
 		return "", false, err
 	}
 	s.mu.Lock()
-	s.songs[path] = song.ID
+	s.songIDByPath[path] = song.ID
 	s.mu.Unlock()
 	return song.ID, true, nil
 }
@@ -289,10 +297,10 @@ func (s *Service) syncOne(ctx context.Context, sess Session, u User, c Current) 
 		}
 		slog.Info("recommendation playlist created", "user", u.NavidromeUser, "name", name, "tracks", len(ids), "of", c.Total)
 	}
-	if c.Synced == len(ids) && c.SyncedAt != nil {
+	if c.SyncedTracks == len(ids) && c.SyncedAt != nil {
 		return nil
 	}
-	c.Synced = len(ids)
+	c.SyncedTracks = len(ids)
 	return s.st.setSynced(ctx, c)
 }
 

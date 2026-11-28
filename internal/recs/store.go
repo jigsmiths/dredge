@@ -37,15 +37,15 @@ type Settings struct {
 var defaults = Settings{GraceDays: 14, DryRun: true, CheckInterval: "6h"}
 
 type Current struct {
-	UserID      int64      `json:"user_id"`
-	Patch       string     `json:"type"`
-	Playlist    string     `json:"playlist"`
-	Name        string     `json:"name"`
-	NavidromeID string     `json:"navidrome_id,omitempty"`
-	Synced      int        `json:"synced"`
-	Total       int        `json:"total"`
-	FoundAt     time.Time  `json:"found_at"`
-	SyncedAt    *time.Time `json:"synced_at,omitempty"`
+	UserID       int64      `json:"user_id"`
+	Patch        string     `json:"type"`
+	Playlist     string     `json:"playlist"`
+	Name         string     `json:"name"`
+	NavidromeID  string     `json:"navidrome_id,omitempty"`
+	SyncedTracks int        `json:"synced"`
+	Total        int        `json:"total"`
+	FoundAt      time.Time  `json:"found_at"`
+	SyncedAt     *time.Time `json:"synced_at,omitempty"`
 }
 
 type store struct{ db *sql.DB }
@@ -160,7 +160,7 @@ func (s store) currents(ctx context.Context) ([]Current, error) {
 		var c Current
 		var found int64
 		var synced sql.NullInt64
-		if err := rows.Scan(&c.UserID, &c.Patch, &c.Playlist, &c.Name, &c.NavidromeID, &c.Synced, &c.Total, &found, &synced); err != nil {
+		if err := rows.Scan(&c.UserID, &c.Patch, &c.Playlist, &c.Name, &c.NavidromeID, &c.SyncedTracks, &c.Total, &found, &synced); err != nil {
 			return nil, err
 		}
 		c.FoundAt = time.Unix(found, 0)
@@ -183,6 +183,6 @@ func (s store) setCurrent(ctx context.Context, userID int64, patch, playlist, na
 
 func (s store) setSynced(ctx context.Context, c Current) error {
 	_, err := s.db.ExecContext(ctx, `UPDATE rec_playlists SET navidrome_id = ?, synced = ?, total = ?, synced_at = ?
-		WHERE user_id = ? AND patch = ?`, c.NavidromeID, c.Synced, c.Total, time.Now().Unix(), c.UserID, c.Patch)
+		WHERE user_id = ? AND patch = ?`, c.NavidromeID, c.SyncedTracks, c.Total, time.Now().Unix(), c.UserID, c.Patch)
 	return err
 }

@@ -32,7 +32,7 @@ func recsServer(t *testing.T, key string) http.Handler {
 	t.Cleanup(func() { _ = conn.Close() })
 	m := jobs.NewManager(jobs.NewStore(conn), jobs.Deps{})
 	r := recs.New(recs.Options{
-		DB: conn, Jobs: m, ListenBrainz: oneListener{}, Secret: "s3cret", Open: key == "",
+		DB: conn, Jobs: m, ListenBrainz: oneListener{}, Secret: "s3cret", NoAPIKey: key == "",
 		Login: func(_ context.Context, _, password string) (recs.Session, error) {
 			if password != "right" {
 				return nil, navidrome.ErrLogin

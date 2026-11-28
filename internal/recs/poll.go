@@ -88,10 +88,8 @@ func (s *Service) Poll(ctx context.Context) error {
 			isCurrent := slices.ContainsFunc(currents, func(c Current) bool {
 				return c.UserID == u.ID && c.Patch == patch && c.Playlist == link
 			})
-			if isCurrent {
-				if ms, err := s.opt.Jobs.Members(ctx, link); err != nil || len(ms) > 0 {
-					continue
-				}
+			if isCurrent && !s.neverGotItsTracks(ctx, link) {
+				continue
 			}
 			if _, _, err := s.opt.Jobs.SubmitRecommendation(ctx, link); err != nil {
 				errs = append(errs, fmt.Errorf("%s, %s: %w", u.ListenBrainzUser, patch, err))
@@ -114,6 +112,11 @@ func (s *Service) Poll(ctx context.Context) error {
 		errs = append(errs, err)
 	}
 	return errors.Join(errs...)
+}
+
+func (s *Service) neverGotItsTracks(ctx context.Context, playlist string) bool {
+	members, err := s.opt.Jobs.Members(ctx, playlist)
+	return err == nil && len(members) == 0
 }
 
 func newestOf(lists []listenbrainz.Summary, patch string) (listenbrainz.Summary, bool) {

@@ -133,7 +133,7 @@ func (m *Manager) Submit(ctx context.Context, link string) (Job, bool, error) {
 	if err != nil {
 		return Job{}, false, fmt.Errorf("%w: %w", ErrInvalid, err)
 	}
-	return m.queue(ctx, ref, "")
+	return m.queue(ctx, ref, Requested)
 }
 
 func (m *Manager) SubmitRecommendation(ctx context.Context, link string) (Job, bool, error) {
@@ -161,7 +161,7 @@ const pickedPrefix = "isrc:"
 
 // SubmitTrack queues one recording the user picked from search results.
 func (m *Manager) SubmitTrack(ctx context.Context, isrc, title string, artists []string) (Job, bool, error) {
-	return m.submitTrack(ctx, isrc, title, artists, "", "")
+	return m.submitTrack(ctx, isrc, title, artists, Requested, "")
 }
 
 func (m *Manager) submitTrack(ctx context.Context, isrc, title string, artists []string, origin Origin, wantedKey string) (Job, bool, error) {
@@ -472,9 +472,10 @@ func (m *Manager) process(ctx context.Context, j Job) error {
 			set(r.Item.Pos, status, r.Path, r.Bytes, reason)
 		},
 	})
-	if now, err := st.Get(context.WithoutCancel(ctx), j.ID); err == nil {
-		j.Origin = now.Origin
-	}
+	j.Origin = latestOrigin(j.Origin, func() (Origin, error) {
+		now, err := st.Get(context.WithoutCancel(ctx), j.ID)
+		return now.Origin, err
+	})
 	if wantMissing {
 		m.addWanted(ctx, items, results, j.Origin)
 	}
@@ -504,8 +505,7 @@ func (m *Manager) addWanted(ctx context.Context, items []resolve.Item, results [
 		default:
 			continue
 		}
-		t := it.Track
-		t.ISRC = ""
+		t := withoutMatchedISRC(it.Track)
 		if err := m.Store.addWanted(ctx, t, reason, origin); err != nil {
 			slog.Error("recording a wanted track", "title", t.Title, "err", err)
 		}
@@ -530,9 +530,7 @@ func (m *Manager) record(ctx context.Context, j Job, items []resolve.Item, resul
 		}
 		key := j.wantedKey
 		if fromLink {
-			t := it.Track
-			t.ISRC = ""
-			key = wantedKey(t)
+			key = wantedKey(withoutMatchedISRC(it.Track))
 			members = append(members, Member{Pos: it.Pos, Title: it.Track.Title, Artists: it.Track.Artists, Path: path, key: key})
 		}
 		if path != "" {
@@ -540,7 +538,7 @@ func (m *Manager) record(ctx context.Context, j Job, items []resolve.Item, resul
 		}
 	}
 	if fromLink && j.Origin == Recommendation {
-		if err := m.SetMembers(ctx, j.URL, members); err != nil {
+		if err := m.ReplaceMembersKeepingPaths(ctx, j.URL, members); err != nil {
 			slog.Error("recording a playlist's tracks", "job", j.ID, "err", err)
 		}
 	}
@@ -555,7 +553,7 @@ func (m *Manager) placed(ctx context.Context, key, path string, origin Origin, f
 		if fi, err = os.Stat(filepath.Join(m.deps.Layout.Root, filepath.FromSlash(path))); err == nil {
 			err = m.AddProvisional(ctx, path, fi.Size())
 		}
-	case origin == "":
+	case origin == Requested:
 		err = m.Keep(ctx, path)
 	}
 	if err == nil && key != "" {

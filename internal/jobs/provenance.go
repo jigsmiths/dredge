@@ -9,7 +9,24 @@ import (
 
 type Origin string
 
-const Recommendation Origin = "recommendation"
+const (
+	Requested      Origin = ""
+	Recommendation Origin = "recommendation"
+)
+
+func requestedWins(current, incoming Origin) Origin {
+	if incoming == Requested {
+		return Requested
+	}
+	return current
+}
+
+func latestOrigin(known Origin, reread func() (Origin, error)) Origin {
+	if now, err := reread(); err == nil {
+		return now
+	}
+	return known
+}
 
 type Provisional struct {
 	Path       string     `json:"path"`
@@ -76,7 +93,7 @@ func (s *Store) ListProvisional(ctx context.Context) ([]Provisional, error) {
 	return out, rows.Err()
 }
 
-func (s *Store) SetMembers(ctx context.Context, playlist string, members []Member) error {
+func (s *Store) ReplaceMembersKeepingPaths(ctx context.Context, playlist string, members []Member) error {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err

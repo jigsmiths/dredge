@@ -80,7 +80,7 @@ func serve(ctx context.Context, e *env) error {
 	defer func() { stopJobs(); <-jobsDone }()
 
 	recOpt := recs.Options{
-		DB: d.conn, Jobs: mgr, ListenBrainz: d.listeners, Secret: cfg.SecretKey, Open: cfg.APIKey == "", Layout: layout,
+		DB: d.conn, Jobs: mgr, ListenBrainz: d.listeners, Secret: cfg.SecretKey, NoAPIKey: cfg.APIKey == "", Layout: layout,
 	}
 	if cfg.NavidromeURL != "" {
 		nd := navidrome.New(cfg.NavidromeURL, nil)

@@ -180,7 +180,7 @@ func (r *rig) current(u User, link string, paths ...string) {
 	for i, p := range paths {
 		ms[i] = jobs.Member{Pos: i, Title: fmt.Sprintf("Track %d", i), Artists: []string{"Artist"}, Path: p}
 	}
-	if err := r.jobs.SetMembers(context.Background(), link, ms); err != nil {
+	if err := r.jobs.ReplaceMembersKeepingPaths(context.Background(), link, ms); err != nil {
 		r.t.Fatal(err)
 	}
 	if err := r.s.st.setCurrent(context.Background(), u.ID, "weekly-exploration", link, "Weekly Exploration for "+u.ListenBrainzUser); err != nil {
@@ -282,7 +282,7 @@ func TestAUserCanBeChangedWithoutTypingThePasswordAgain(t *testing.T) {
 func TestUsersCannotBeSavedOnAServerThatIsNotSetUp(t *testing.T) {
 	in := UserInput{NavidromeUser: "alice", Password: "alicepass", ListenBrainzUser: "alice-lb"}
 	for name, change := range map[string]func(*Options){
-		"no api key":   func(o *Options) { o.Open = true },
+		"no api key":   func(o *Options) { o.NoAPIKey = true },
 		"no navidrome": func(o *Options) { o.Login = nil },
 		"no secret":    func(o *Options) { o.Secret = "" },
 	} {
@@ -334,7 +334,7 @@ func TestSyncMakesAPublicPlaylistOfWhatNavidromeHasIndexed(t *testing.T) {
 		t.Fatalf("playlist = %+v", p)
 	}
 	cs, _ := r.s.Currents(context.Background())
-	if len(cs) != 1 || cs[0].NavidromeID != p.ID || cs[0].Synced != 1 || cs[0].Total != 3 || cs[0].SyncedAt == nil {
+	if len(cs) != 1 || cs[0].NavidromeID != p.ID || cs[0].SyncedTracks != 1 || cs[0].Total != 3 || cs[0].SyncedAt == nil {
 		t.Errorf("current = %+v", cs)
 	}
 

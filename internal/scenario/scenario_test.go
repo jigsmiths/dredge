@@ -54,7 +54,7 @@ func TestANewUserGetsTheirWeeklyPlaylistInNavidrome(t *testing.T) {
 	w.wantList("alice", barracuda, uprising, jolene)
 
 	st := w.status()
-	if pl := st.Users[0].Playlists; len(pl) != 1 || pl[0].Synced != 3 || pl[0].Total != 3 || pl[0].Patch != weekly {
+	if pl := st.Users[0].Playlists; len(pl) != 1 || pl[0].SyncedTracks != 3 || pl[0].Total != 3 || pl[0].Patch != weekly {
 		t.Errorf("status playlists = %+v", pl)
 	}
 	if st.Provisional != 3 || st.Kept != 0 || st.CheckedAt == nil {
@@ -172,7 +172,7 @@ func TestATrackThatArrivesDaysLaterStillJoinsThePlaylist(t *testing.T) {
 	if got := w.wanted(); !slices.Equal(got, []string{"Stop The Wedding", "Uprising"}) {
 		t.Fatalf("wanted = %v", got)
 	}
-	if st := w.status(); st.Users[0].Playlists[0].Synced != 1 || st.Users[0].Playlists[0].Total != 3 {
+	if st := w.status(); st.Users[0].Playlists[0].SyncedTracks != 1 || st.Users[0].Playlists[0].Total != 3 {
 		t.Errorf("status = %+v, want 1 of 3", st.Users[0].Playlists)
 	}
 
@@ -407,7 +407,7 @@ func TestNothingIsRemovedWhenDredgeCannotBeSure(t *testing.T) {
 
 	t.Run("Navidrome sees the library under another folder", func(t *testing.T) {
 		w := newWorld(t)
-		w.nd.prefix = "music/"
+		w.nd.mountPrefix = "music/"
 		w.cat.stock(barracuda, uprising)
 		w.lb.publish("alice-lb", weekly, day(0), barracuda)
 		w.addUser("alice")

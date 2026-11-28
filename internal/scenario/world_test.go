@@ -46,16 +46,16 @@ func song(artist, title string) track.Track {
 func path(t track.Track) string { return "Singles/" + t.Artists[0] + "/" + t.Title + ".flac" }
 
 type navidromeFake struct {
-	mu        sync.Mutex
-	root      string
-	prefix    string
-	down      bool
-	passwords map[string]string
-	songs     map[string]string
-	ids       int
-	stars     map[string][]string
-	lists     map[string]*navidrome.Playlist
-	order     []string
+	mu          sync.Mutex
+	root        string
+	mountPrefix string
+	down        bool
+	passwords   map[string]string
+	songs       map[string]string
+	ids         int
+	stars       map[string][]string
+	lists       map[string]*navidrome.Playlist
+	order       []string
 }
 
 func (f *navidromeFake) scan() {
@@ -74,7 +74,7 @@ func (f *navidromeFake) scan() {
 		}
 		if strings.HasSuffix(p, ".flac") {
 			rel, _ := filepath.Rel(f.root, p)
-			name := f.prefix + filepath.ToSlash(rel)
+			name := f.mountPrefix + filepath.ToSlash(rel)
 			seen[name] = true
 			if _, ok := f.songs[name]; !ok {
 				f.ids++
@@ -93,7 +93,7 @@ func (f *navidromeFake) scan() {
 func (f *navidromeFake) star(user, path string) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	id, ok := f.songs[f.prefix+path]
+	id, ok := f.songs[f.mountPrefix+path]
 	if !ok {
 		panic("starring a file Navidrome has not scanned: " + path)
 	}
@@ -424,7 +424,7 @@ func (w *world) boot() {
 		Workers: 2, Attempts: 1, Poll: 10 * time.Millisecond,
 	})
 	w.recs = recs.New(recs.Options{
-		DB: w.conn, Jobs: w.jobs, Login: w.nd.login, ListenBrainz: w.lb, Secret: "scenario-secret", Open: w.key == "", Layout: layout,
+		DB: w.conn, Jobs: w.jobs, Login: w.nd.login, ListenBrainz: w.lb, Secret: "scenario-secret", NoAPIKey: w.key == "", Layout: layout,
 	})
 	w.api = server.New(server.Options{Jobs: w.jobs, Recs: w.recs, APIKey: w.key, Search: w.cat})
 	ctx, cancel := context.WithCancel(context.Background())

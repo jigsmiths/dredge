@@ -14,7 +14,8 @@ func TestLiveSync(t *testing.T) {
 	url, user, password := os.Getenv("DREDGE_TEST_NAVIDROME_URL"), os.Getenv("DREDGE_TEST_NAVIDROME_USER"), os.Getenv("DREDGE_TEST_NAVIDROME_PASSWORD")
 	paths := strings.Split(os.Getenv("DREDGE_TEST_NAVIDROME_PATHS"), ",")
 	if os.Getenv("DREDGE_LIVE") == "" || url == "" || len(paths) < 2 {
-		t.Skip("set DREDGE_LIVE=1 and the DREDGE_TEST_NAVIDROME_ variables to run against a test Navidrome")
+		t.Skip("to run against a test Navidrome, set DREDGE_LIVE=1, DREDGE_TEST_NAVIDROME_URL, _USER and _PASSWORD, " +
+			"and in DREDGE_TEST_NAVIDROME_PATHS two files that server has indexed, as comma-separated paths relative to its library folder")
 	}
 	ctx := context.Background()
 	r := newRig(t)
@@ -37,7 +38,7 @@ func TestLiveSync(t *testing.T) {
 	r.current(u, weekly, paths[0], "Singles/Not/Indexed.flac")
 	r.sync()
 	cs, _ := r.s.Currents(ctx)
-	if len(cs) != 1 || cs[0].NavidromeID == "" || cs[0].Synced != 1 {
+	if len(cs) != 1 || cs[0].NavidromeID == "" || cs[0].SyncedTracks != 1 {
 		t.Fatalf("after the first sync: %+v", cs)
 	}
 	sess, err := nd.Login(ctx, user, password)

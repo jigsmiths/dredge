@@ -6,7 +6,6 @@ import (
 	"log/slog"
 	"net/http"
 	"strconv"
-	"strings"
 
 	"github.com/go-chi/chi/v5"
 
@@ -25,8 +24,9 @@ func (a *api) recsRoutes(r chi.Router) {
 
 func recsFail(w http.ResponseWriter, err error) {
 	msg := err.Error()
-	for _, e := range []error{recs.ErrInvalid, recs.ErrOff} {
-		msg = strings.TrimPrefix(msg, e.Error()+": ")
+	var refusal *recs.Refusal
+	if errors.As(err, &refusal) {
+		msg = refusal.MessageToShow
 	}
 	switch {
 	case errors.Is(err, recs.ErrInvalid):
@@ -67,7 +67,7 @@ func (a *api) recsSettings(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
-		"ready": a.Recs.Ready(), "types": recs.Types, "settings": set, "users": users,
+		"ready": a.Recs.Ready(), "types": recs.FollowableTypes, "settings": set, "users": users,
 	})
 }
 

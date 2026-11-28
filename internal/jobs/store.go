@@ -126,13 +126,14 @@ func (s *Store) Create(ctx context.Context, url string, origin Origin, seed *See
 	row := tx.QueryRowContext(ctx, `SELECT `+jobCols+` FROM jobs
 		WHERE url = ? AND status IN ('queued','resolving','running') ORDER BY id LIMIT 1`, url)
 	if j, err = scanJob(row); err == nil {
-		if origin != "" || j.Origin == "" {
+		merged := requestedWins(j.Origin, origin)
+		if merged == j.Origin {
 			return j, false, nil
 		}
-		if _, err := tx.ExecContext(ctx, `UPDATE jobs SET origin = '' WHERE id = ?`, j.ID); err != nil {
+		if _, err := tx.ExecContext(ctx, `UPDATE jobs SET origin = ? WHERE id = ?`, merged, j.ID); err != nil {
 			return Job{}, false, err
 		}
-		j.Origin = ""
+		j.Origin = merged
 		return j, false, tx.Commit()
 	} else if !errors.Is(err, sql.ErrNoRows) {
 		return Job{}, false, err

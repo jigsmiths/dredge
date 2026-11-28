@@ -105,10 +105,10 @@ func (m *Manager) soulseek(ctx context.Context, j Job) error {
 		}
 	}
 	done := func(path string, fresh bool) {
-		origin := w.Origin
-		if now, err := m.GetWanted(context.WithoutCancel(ctx), w.ID); err == nil {
-			origin = now.Origin
-		}
+		origin := latestOrigin(w.Origin, func() (Origin, error) {
+			now, err := m.GetWanted(context.WithoutCancel(ctx), w.ID)
+			return now.Origin, err
+		})
 		m.placed(ctx, w.key, d.Layout.Rel(path), origin, fresh)
 		if err := m.DeleteWanted(context.WithoutCancel(ctx), w.ID); err != nil {
 			slog.Error("removing a wanted track", "title", w.Title, "err", err)

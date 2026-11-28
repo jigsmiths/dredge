@@ -45,16 +45,39 @@ func wantedKey(t track.Track) string {
 
 // AddWanted keeps t to look for again. Adding it twice only updates the reason.
 func (s *Store) AddWanted(ctx context.Context, t track.Track, reason string) error {
-	return s.addWanted(ctx, t, reason, "")
+	return s.addWanted(ctx, t, reason, Requested)
+}
+
+func withoutMatchedISRC(t track.Track) track.Track {
+	t.ISRC = ""
+	return t
 }
 
 func (s *Store) addWanted(ctx context.Context, t track.Track, reason string, origin Origin) error {
-	_, err := s.db.ExecContext(ctx, `INSERT INTO wanted (key, title, artists, album, duration_ms, isrc, source_id, reason, origin, added_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-		ON CONFLICT (key) DO UPDATE SET reason = excluded.reason,
-			origin = CASE WHEN excluded.origin = '' THEN '' ELSE wanted.origin END`,
-		wantedKey(t), t.Title, strings.Join(t.Artists, "\n"), t.Album, t.DurationMS, t.ISRC, t.SourceID, reason, origin, unix(time.Now()))
-	return err
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	key := wantedKey(t)
+	var current Origin
+	switch err := tx.QueryRowContext(ctx, `SELECT origin FROM wanted WHERE key = ?`, key).Scan(&current); {
+	case errors.Is(err, sql.ErrNoRows):
+		_, err = tx.ExecContext(ctx, `INSERT INTO wanted (key, title, artists, album, duration_ms, isrc, source_id, reason, origin, added_at)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			key, t.Title, strings.Join(t.Artists, "\n"), t.Album, t.DurationMS, t.ISRC, t.SourceID, reason, origin, unix(time.Now()))
+		if err != nil {
+			return err
+		}
+	case err != nil:
+		return err
+	default:
+		if _, err := tx.ExecContext(ctx, `UPDATE wanted SET reason = ?, origin = ? WHERE key = ?`,
+			reason, requestedWins(current, origin), key); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
 }
 
 // ListWanted returns the wanted tracks, newest first.
