@@ -16,7 +16,7 @@ func provisionalUprising(t *testing.T) (*rig, *jobs.Store) {
 	r := newRig(t)
 	r.have(uprising, flacmeta.Tags{Title: "Uprising", Artists: []string{"Muse"}})
 	st := jobs.NewStore(r.conn)
-	if err := st.AddProvisional(context.Background(), uprising); err != nil {
+	if err := st.AddProvisional(context.Background(), uprising, 1); err != nil {
 		t.Fatal(err)
 	}
 	return r, st

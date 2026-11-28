@@ -77,7 +77,7 @@ Job statuses are `queued`, `resolving`, `running`, `done`, `partial` (finished, 
 
 Tracks from a link that end `no_match` or `not_stocked` go on a wanted list, shown on the web page. A song search did not find can be added by title and artist below the results. dredge looks it up in Deezer's public catalogue for its exact title, length and ISRC, and later takes the recording with that ISRC. If Deezer has no single match, it is kept as typed, and stays wanted as `ambiguous` if the catalogue later has several versions. `serve` looks for them again every `DREDGE_WANT_INTERVAL`: one the catalogue now has is queued as a picked track, one the library now has is dropped, and the rest wait for the next look. `lossy_only` tracks are not kept, as search lists them and every look would fetch the same AAC.
 
-A job or wanted track with `"origin": "recommendation"` is there for a recommendation playlist, not because someone asked for it; see Recommendations below. dredge remembers which files such a job downloaded and which tracks the playlist has, also when the track only arrives later from the wanted list or Soulseek. Once a link, a picked track or `dredge get` finds one of those files, it counts as asked for. A file the library already had is never counted as a recommendation's, and nothing is deleted.
+A job or wanted track with `"origin": "recommendation"` is there for a recommendation playlist, not because someone asked for it; see Recommendations below. dredge remembers which files such a job downloaded and which tracks the playlist has, also when the track only arrives later from the wanted list or Soulseek. Once a link, a picked track or `dredge get` finds one of those files, it counts as asked for. A file the library already had is never counted as a recommendation's.
 
 With the three `DREDGE_SLSKD_` settings, a wanted track the catalogue still lacks is looked for on Soulseek through [slskd](https://github.com/slskd/slskd), as a job of its own. Only a track with a known length goes (ListenBrainz does not know the length of every track): a FLAC qualifies when its length is within 5s, the file name is the title and an artist is in its path, and slskd reports 16 or 24 bit at 44.1kHz or more when it says. Users with a free slot are asked first, up to three. The file is checked for its real length, tagged from the wanted entry and filed as a single; slskd's copy is removed. dredge must be able to read and delete files in `DREDGE_SLSKD_DIR`. Soulseek files carry no ISRC, so a file converted from a lossy one can still pass.
 
@@ -90,6 +90,16 @@ With `DREDGE_NAVIDROME_URL`, `DREDGE_SECRET_KEY` and `DREDGE_API_KEY` set, the r
 Every `check_interval` (6h unless changed on the page) dredge asks ListenBrainz for the playlists it made for each user and takes the newest of every followed type. A new one is queued as a job of its own, like a pasted link, and replaces last week's as the user's current playlist.
 
 For each user and type, dredge keeps one public Navidrome playlist, owned by that user and named like `Weekly Exploration (barend)`. Every five minutes it sets the playlist to the tracks of the current recommendation that Navidrome has indexed, so tracks that arrive later from the wanted list are added on a later round. dredge cannot start a Navidrome scan, as that needs an admin, so a new file shows up after Navidrome's own scan. The playlist is found again by its id: renaming it in Navidrome is fine. dredge and Navidrome must see the library under the same root folder.
+
+A recommendation is a trial. At every look at ListenBrainz, dredge also lets go of the files that were only tried. A file is removed only when all of this is true:
+
+- dredge downloaded it for a recommendation, and the library did not have it before;
+- no link, picked track or `dredge get` has found it since;
+- no configured user has starred it in Navidrome;
+- it is in no user's current playlist, and has not been for `grace_days` (14 unless changed);
+- it is still the file dredge wrote, by its size.
+
+A file someone moved, renamed or replaced is forgotten and never touched. If any user's stars cannot be read, nothing is removed in that round. Removing means moving the file to `.dredge-trash/` under the library root, which Navidrome and dredge both skip; a week later dredge deletes it from there. To get one back within that week, move it out of the trash by hand. `dry_run` is on until switched off on the page: dredge then only logs what it would remove.
 
 ## How it works
 

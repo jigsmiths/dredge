@@ -16,9 +16,11 @@ const Recommendation Origin = "recommendation"
 // Provisional is a file downloaded for a recommendation. It is kept once a job
 // someone asked for finds it in the library.
 type Provisional struct {
-	Path    string     `json:"path"` // relative to the library root
-	AddedAt time.Time  `json:"added_at"`
-	KeptAt  *time.Time `json:"kept_at,omitempty"`
+	Path       string     `json:"path"` // relative to the library root
+	Size       int64      `json:"size"` // of the file as dredge wrote it
+	AddedAt    time.Time  `json:"added_at"`
+	KeptAt     *time.Time `json:"kept_at,omitempty"`
+	UnlistedAt *time.Time `json:"unlisted_at,omitempty"` // since when no current playlist has it
 }
 
 // Member is a track of a recommendation playlist. Path is empty until the
@@ -32,8 +34,28 @@ type Member struct {
 	key string
 }
 
-func (s *Store) AddProvisional(ctx context.Context, path string) error {
-	_, err := s.db.ExecContext(ctx, `INSERT OR IGNORE INTO provisional (path, added_at) VALUES (?, ?)`, path, unix(time.Now()))
+// AddProvisional records a file dredge has just written for a recommendation.
+// The size is how the file is recognised as still the same one later.
+func (s *Store) AddProvisional(ctx context.Context, path string, size int64) error {
+	_, err := s.db.ExecContext(ctx, `INSERT INTO provisional (path, size, added_at) VALUES (?, ?, ?)
+		ON CONFLICT (path) DO UPDATE SET size = excluded.size, added_at = excluded.added_at, kept_at = NULL, unlisted_at = NULL`,
+		path, size, unix(time.Now()))
+	return err
+}
+
+// SetUnlisted records since when no current playlist has the file; nil when one has it again.
+func (s *Store) SetUnlisted(ctx context.Context, path string, since *time.Time) error {
+	var v any
+	if since != nil {
+		v = unix(*since)
+	}
+	_, err := s.db.ExecContext(ctx, `UPDATE provisional SET unlisted_at = ? WHERE path = ?`, v, path)
+	return err
+}
+
+// DropProvisional forgets a file, which is then never dredge's to remove.
+func (s *Store) DropProvisional(ctx context.Context, path string) error {
+	_, err := s.db.ExecContext(ctx, `DELETE FROM provisional WHERE path = ?`, path)
 	return err
 }
 
@@ -44,7 +66,7 @@ func (s *Store) Keep(ctx context.Context, path string) error {
 }
 
 func (s *Store) ListProvisional(ctx context.Context) ([]Provisional, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT path, added_at, kept_at FROM provisional ORDER BY path`)
+	rows, err := s.db.QueryContext(ctx, `SELECT path, size, added_at, kept_at, unlisted_at FROM provisional ORDER BY path`)
 	if err != nil {
 		return nil, err
 	}
@@ -53,11 +75,11 @@ func (s *Store) ListProvisional(ctx context.Context) ([]Provisional, error) {
 	for rows.Next() {
 		var p Provisional
 		var added int64
-		var kept sql.NullInt64
-		if err := rows.Scan(&p.Path, &added, &kept); err != nil {
+		var kept, unlisted sql.NullInt64
+		if err := rows.Scan(&p.Path, &p.Size, &added, &kept, &unlisted); err != nil {
 			return nil, err
 		}
-		p.AddedAt, p.KeptAt = time.Unix(added, 0), ptr(kept)
+		p.AddedAt, p.KeptAt, p.UnlistedAt = time.Unix(added, 0), ptr(kept), ptr(unlisted)
 		out = append(out, p)
 	}
 	return out, rows.Err()

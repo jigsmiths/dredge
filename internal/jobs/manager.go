@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"os"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"sync"
@@ -559,7 +561,10 @@ func (m *Manager) placed(ctx context.Context, key, path string, origin Origin, f
 	var err error
 	switch {
 	case origin == Recommendation && fresh:
-		err = m.AddProvisional(ctx, path)
+		var fi os.FileInfo
+		if fi, err = os.Stat(filepath.Join(m.deps.Layout.Root, filepath.FromSlash(path))); err == nil {
+			err = m.AddProvisional(ctx, path, fi.Size())
+		}
 	case origin == "":
 		err = m.Keep(ctx, path)
 	}

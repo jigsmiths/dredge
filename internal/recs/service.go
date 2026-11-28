@@ -329,12 +329,18 @@ func (s *Service) round(ctx context.Context) {
 	if s.Ready() != "" {
 		return
 	}
-	if s.pollDue(ctx, time.Now()) {
+	due := s.pollDue(ctx, time.Now())
+	if due {
 		if err := s.Poll(ctx); err != nil && ctx.Err() == nil {
 			slog.Warn("looking for new recommendation playlists", "err", err)
 		}
 	}
 	if err := s.Sync(ctx); err != nil && ctx.Err() == nil {
 		slog.Warn("syncing recommendation playlists", "err", err)
+	}
+	if due && ctx.Err() == nil {
+		if err := s.Expire(ctx, time.Now()); err != nil && ctx.Err() == nil {
+			slog.Warn("expiring recommendations", "err", err)
+		}
 	}
 }
