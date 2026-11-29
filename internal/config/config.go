@@ -26,6 +26,9 @@ type Config struct {
 	SlskdAPIKey string // DREDGE_SLSKD_API_KEY
 	SlskdDir    string // DREDGE_SLSKD_DIR, slskd's downloads folder as dredge sees it
 
+	NavidromeURL string
+	SecretKey    string
+
 	PyroscopeServerAddress string // PYROSCOPE_SERVER_ADDRESS; profiling is off when empty
 }
 
@@ -42,6 +45,9 @@ func Load() *Config {
 		SlskdURL:    os.Getenv("DREDGE_SLSKD_URL"),
 		SlskdAPIKey: os.Getenv("DREDGE_SLSKD_API_KEY"),
 		SlskdDir:    os.Getenv("DREDGE_SLSKD_DIR"),
+
+		NavidromeURL: os.Getenv("DREDGE_NAVIDROME_URL"),
+		SecretKey:    os.Getenv("DREDGE_SECRET_KEY"),
 
 		PyroscopeServerAddress: os.Getenv("PYROSCOPE_SERVER_ADDRESS"),
 	}

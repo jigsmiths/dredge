@@ -1,0 +1,35 @@
+{
+  "subsonic-response": {
+    "status": "ok",
+    "version": "1.16.1",
+    "type": "navidrome",
+    "serverVersion": "0.64.2 (10114574)",
+    "openSubsonic": true,
+    "playlist": {
+      "id": "5xLVtoHR71oSCifAcO3Y9W",
+      "name": "Weekly Exploration (alice)",
+      "songCount": 2,
+      "duration": 4,
+      "public": true,
+      "owner": "alice",
+      "created": "2026-11-28T20:16:35.031148222Z",
+      "changed": "2026-11-28T20:16:35.109041597Z",
+      "coverArt": "pl-5xLVtoHR71oSCifAcO3Y9W",
+      "readonly": false,
+      "entry": [
+        {
+          "id": "7nOkdSBP2myaLjTSqy55LC",
+          "title": "Uprising",
+          "artist": "Muse",
+          "path": "Muse/Album/Uprising.flac"
+        },
+        {
+          "id": "7INMXX7rLkeAyOytCLR3FM",
+          "title": "Barracuda",
+          "artist": "Heart",
+          "path": "Heart/Album/Barracuda.flac"
+        }
+      ]
+    }
+  }
+}

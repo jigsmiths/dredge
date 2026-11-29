@@ -1,0 +1,152 @@
+{
+  "playlist": {
+    "annotation": "<p>Weekly Exploration</p>",
+    "creator": "listenbrainz",
+    "date": "2026-11-22T14:00:53.754221+00:00",
+    "extension": {
+      "https://musicbrainz.org/doc/jspf#playlist": {
+        "additional_metadata": {
+          "algorithm_metadata": {
+            "source_patch": "weekly-exploration"
+          },
+          "expires_at": "2026-12-06T14:00:45.561174+00:00"
+        },
+        "created_for": "listener",
+        "creator": "listenbrainz",
+        "last_modified_at": "2026-11-22T14:00:53.754221+00:00",
+        "public": true
+      }
+    },
+    "identifier": "https://listenbrainz.org/playlist/8c0f982c-099b-449f-8f50-bee0291b1041",
+    "title": "Weekly Exploration for listener, week of 2026-11-02 Mon",
+    "track": [
+      {
+        "album": "High Visceral {Part One}",
+        "creator": "Psychedelic Porn Crumpets",
+        "duration": 534213,
+        "extension": {
+          "https://musicbrainz.org/doc/jspf#track": {
+            "added_at": "2026-11-22T14:00:53.754221+00:00",
+            "added_by": "listenbrainz",
+            "additional_metadata": {
+              "artists": [
+                {
+                  "artist_credit_name": "Psychedelic Porn Crumpets",
+                  "artist_mbid": "11d94660-1963-4020-8762-4c5907e2ea48",
+                  "join_phrase": ""
+                }
+              ],
+              "caa_id": 17237753163,
+              "caa_release_mbid": "d591eadd-407a-4d23-a0be-8a62e93a2240"
+            },
+            "artist_identifiers": [
+              "https://musicbrainz.org/artist/11d94660-1963-4020-8762-4c5907e2ea48"
+            ]
+          }
+        },
+        "identifier": [
+          "https://musicbrainz.org/recording/72ddb823-c216-4433-9f9f-0a1de91fa4b0"
+        ],
+        "title": "Found God in a Tomato"
+      },
+      {
+        "album": "Perfecth",
+        "creator": "Queens of the Stone Age",
+        "duration": 208000,
+        "extension": {
+          "https://musicbrainz.org/doc/jspf#track": {
+            "added_at": "2026-11-22T14:00:53.754221+00:00",
+            "added_by": "listenbrainz",
+            "additional_metadata": {
+              "artists": [
+                {
+                  "artist_credit_name": "Queens of the Stone Age",
+                  "artist_mbid": "7dc8f5bd-9d0b-4087-9f73-dc164950bbd8",
+                  "join_phrase": ""
+                }
+              ],
+              "caa_id": 46013776521,
+              "caa_release_mbid": "9c95f69f-2cd4-4b82-8498-6bc125ac2278"
+            },
+            "artist_identifiers": [
+              "https://musicbrainz.org/artist/7dc8f5bd-9d0b-4087-9f73-dc164950bbd8"
+            ]
+          }
+        },
+        "identifier": [
+          "https://musicbrainz.org/recording/79c95a9d-a835-4c0f-bc44-5537706b70a8"
+        ],
+        "title": "Where the Goth Girls At?"
+      },
+      {
+        "album": "Texas Sun",
+        "creator": "Khruangbin, Leon Bridges & Austin Jenkins",
+        "duration": 252812,
+        "extension": {
+          "https://musicbrainz.org/doc/jspf#track": {
+            "added_at": "2026-11-22T14:00:53.754221+00:00",
+            "added_by": "listenbrainz",
+            "additional_metadata": {
+              "artists": [
+                {
+                  "artist_credit_name": "Khruangbin",
+                  "artist_mbid": "aea4c9b9-9f8d-49dc-b2ca-57d6f26e8634",
+                  "join_phrase": ", "
+                },
+                {
+                  "artist_credit_name": "Leon Bridges",
+                  "artist_mbid": "69d9dfd7-19b7-4a75-8a53-9f733fb5d774",
+                  "join_phrase": " & "
+                },
+                {
+                  "artist_credit_name": "Austin Jenkins",
+                  "artist_mbid": "4fa184c7-48e5-4902-88a9-fe08cf1f96fc",
+                  "join_phrase": ""
+                }
+              ],
+              "caa_id": 24787499702,
+              "caa_release_mbid": "545683b4-6ba2-4992-bbfc-db8f8f2785c9"
+            },
+            "artist_identifiers": [
+              "https://musicbrainz.org/artist/aea4c9b9-9f8d-49dc-b2ca-57d6f26e8634",
+              "https://musicbrainz.org/artist/69d9dfd7-19b7-4a75-8a53-9f733fb5d774",
+              "https://musicbrainz.org/artist/4fa184c7-48e5-4902-88a9-fe08cf1f96fc"
+            ]
+          }
+        },
+        "identifier": [
+          "https://musicbrainz.org/recording/07dfe5d3-0b50-4a60-b4ec-5e648eecdf5c"
+        ],
+        "title": "Texas Sun"
+      },
+      {
+        "album": "Frogs in a Pond",
+        "creator": "Surprise Chef",
+        "extension": {
+          "https://musicbrainz.org/doc/jspf#track": {
+            "added_at": "2026-11-22T14:00:53.754221+00:00",
+            "added_by": "listenbrainz",
+            "additional_metadata": {
+              "artists": [
+                {
+                  "artist_credit_name": "Surprise Chef",
+                  "artist_mbid": "be809d9a-5841-4733-ad12-979ad6047a22",
+                  "join_phrase": ""
+                }
+              ],
+              "caa_id": 45976322235,
+              "caa_release_mbid": "71779cde-a9a1-4315-ad77-351d7a778ee6"
+            },
+            "artist_identifiers": [
+              "https://musicbrainz.org/artist/be809d9a-5841-4733-ad12-979ad6047a22"
+            ]
+          }
+        },
+        "identifier": [
+          "https://musicbrainz.org/recording/54b667a5-2141-4a03-8480-1fc47c08a5c7"
+        ],
+        "title": "Outside Voice"
+      }
+    ]
+  }
+}

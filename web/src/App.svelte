@@ -1,6 +1,7 @@
 <script lang="ts">
   import { api, apiKey, Unauthorized, active, ago, clock, isLink, type Hit, type Job, type Wanted } from "./api";
   import JobDetail from "./JobDetail.svelte";
+  import Recs from "./Recs.svelte";
 
   let jobs = $state<Job[]>([]);
   let wanted = $state<Wanted[]>([]);
@@ -16,6 +17,7 @@
   let searched = $state("");
   let busy = $state(false);
   let version = $state("");
+  let recs = $state(false);
 
   fetch("/health")
     .then((r) => r.json())
@@ -25,6 +27,7 @@
   const fromHash = () => {
     const m = location.hash.match(/^#\/jobs\/(\d+)$/);
     selected = m ? Number(m[1]) : null;
+    recs = location.hash === "#/recs";
   };
   fromHash();
 
@@ -136,7 +139,7 @@
     refresh();
   }
 
-  const label = (j: Job) => j.name || j.url.replace("https://open.spotify.com/", "");
+  const label = (j: Job) => j.name || j.url.replace(/^https:\/\/(open\.spotify\.com|listenbrainz\.org)\//, "");
   const c = (j: Job, k: string) => j.counts[k] ?? 0;
   const finished = (j: Job) => j.total - c(j, "pending") - c(j, "downloading");
   const problems = (j: Job) =>
@@ -156,6 +159,7 @@
         rel="noopener noreferrer">{version}</a
       >
     {/if}
+    <a class="version" href="#/recs">recommendations</a>
   </header>
 
   {#if needKey}
@@ -165,11 +169,13 @@
     </form>
   {/if}
 
-  {#if selected !== null}
+  {#if recs}
+    <Recs />
+  {:else if selected !== null}
     <JobDetail id={selected} />
   {:else}
     <form class="row" onsubmit={go}>
-      <input placeholder="Search for a song, or paste a Spotify link" bind:value={link} required />
+      <input placeholder="Search for a song, or paste a Spotify or ListenBrainz link" bind:value={link} required />
       <button disabled={busy}>{isLink(link) ? "Download" : "Search"}</button>
     </form>
     {#if error}<p class="error">{error}</p>{/if}

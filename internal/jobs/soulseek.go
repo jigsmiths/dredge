@@ -33,7 +33,7 @@ func (m *Manager) queueSoulseek(ctx context.Context, w Wanted) {
 	if m.deps.Soulseek == nil || w.DurationMS <= 0 || len(w.Artists) == 0 {
 		return
 	}
-	_, created, err := m.Create(ctx, soulseekPrefix+strconv.FormatInt(w.ID, 10), &Seed{
+	_, created, err := m.Create(ctx, soulseekPrefix+strconv.FormatInt(w.ID, 10), w.Origin, &Seed{
 		Kind: "track", Name: w.Artists[0] + " - " + w.Title + " (Soulseek)",
 		Tracks: []Track{{Title: w.Title, Artists: w.Artists, Album: w.Album, ISRC: w.ISRC, Status: TrackPending}},
 	})
@@ -104,7 +104,12 @@ func (m *Manager) soulseek(ctx context.Context, j Job) error {
 			slog.Error("updating a wanted track", "title", w.Title, "err", err)
 		}
 	}
-	done := func() {
+	done := func(path string, fresh bool) {
+		origin := latestOrigin(w.Origin, func() (Origin, error) {
+			now, err := m.GetWanted(context.WithoutCancel(ctx), w.ID)
+			return now.Origin, err
+		})
+		m.placed(ctx, w.key, d.Layout.Rel(path), origin, fresh)
 		if err := m.DeleteWanted(context.WithoutCancel(ctx), w.ID); err != nil {
 			slog.Error("removing a wanted track", "title", w.Title, "err", err)
 		}
@@ -115,7 +120,7 @@ func (m *Manager) soulseek(ctx context.Context, j Job) error {
 		return err
 	} else if ok {
 		set(TrackHave, p, 0, "")
-		done()
+		done(p, false)
 		return nil
 	}
 
@@ -147,7 +152,7 @@ func (m *Manager) soulseek(ctx context.Context, j Job) error {
 		return nil
 	}
 	set(TrackDone, dst, size, "from Soulseek")
-	done()
+	done(dst, true)
 	return nil
 }
 

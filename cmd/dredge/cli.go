@@ -11,9 +11,10 @@ import (
 
 	"github.com/jigsmiths/dredge/internal/config"
 	"github.com/jigsmiths/dredge/internal/download"
+	"github.com/jigsmiths/dredge/internal/jobs"
 	"github.com/jigsmiths/dredge/internal/library"
 	"github.com/jigsmiths/dredge/internal/resolve"
-	"github.com/jigsmiths/dredge/internal/spotify"
+	"github.com/jigsmiths/dredge/internal/source"
 )
 
 type options struct {
@@ -60,15 +61,14 @@ func (o *options) layout() library.Layout {
 	return library.Layout{Root: o.cfg.MusicDir, SinglesDir: o.cfg.SinglesDir}
 }
 
-// link is the single Spotify link a command was given.
-func (o *options) link() (spotify.Ref, error) {
+func (o *options) link() (source.Ref, error) {
 	switch len(o.args) {
 	case 0:
-		return spotify.Ref{}, usageError{"expected a Spotify link"}
+		return source.Ref{}, usageError{"expected a Spotify or ListenBrainz link"}
 	case 1:
-		return spotify.ParseURL(o.args[0])
+		return source.Parse(o.args[0])
 	}
-	return spotify.Ref{}, usageError{fmt.Sprintf("expected one link, got %d", len(o.args))}
+	return source.Ref{}, usageError{fmt.Sprintf("expected one link, got %d", len(o.args))}
 }
 
 // requireMusicDir refuses to download somewhere that may not be the library.
@@ -122,8 +122,8 @@ func scanCommand(ctx context.Context, e *env, args []string) error {
 type session struct {
 	d      *deps
 	o      *options
-	ref    spotify.Ref
-	col    *spotify.Collection
+	ref    source.Ref
+	col    *source.Collection
 	items  []resolve.Item
 	layout library.Layout
 }
@@ -174,7 +174,7 @@ func prepare(ctx context.Context, e *env, command string, download bool, args []
 			return fail(err)
 		}
 	}
-	col, err := d.spotify.Fetch(ctx, ref)
+	col, err := source.Fetchers{Spotify: d.spotify, ListenBrainz: d.listenbrainz}.Fetch(ctx, ref)
 	if err != nil {
 		return fail(err)
 	}
@@ -235,7 +235,7 @@ func (s *session) get(ctx context.Context, e *env) error {
 			need++
 		}
 	}
-	kind := library.KindFor(s.col.Kind == spotify.KindAlbum)
+	kind := library.KindFor(s.col.Kind == source.Album)
 
 	var results []download.Result
 	if need == 0 {
@@ -282,7 +282,10 @@ func (s *session) get(ctx context.Context, e *env) error {
 		say(e.out, "interrupted: %s not downloaded\n", plural(interrupted, "track"))
 	}
 
-	if s.col.Kind == spotify.KindPlaylist {
+	if err := s.keepFound(ctx, results); err != nil {
+		return err
+	}
+	if s.ref.WantsM3U() {
 		if err := s.writePlaylist(e, results); err != nil {
 			return err
 		}
@@ -292,6 +295,27 @@ func (s *session) get(ctx context.Context, e *env) error {
 	}
 	if failed > 0 {
 		return fmt.Errorf("%s failed", plural(failed, "track"))
+	}
+	return nil
+}
+
+func (s *session) keepFound(ctx context.Context, results []download.Result) error {
+	st := jobs.NewStore(s.d.conn)
+	ctx = context.WithoutCancel(ctx)
+	for i, it := range s.items {
+		path := ""
+		switch {
+		case it.Status == resolve.Have:
+			path = it.Path
+		case i < len(results) && results[i].Outcome == download.Exists:
+			path = results[i].Path
+		}
+		if path == "" {
+			continue
+		}
+		if err := st.Keep(ctx, s.layout.Rel(path)); err != nil {
+			return fmt.Errorf("keeping %s: %w", s.layout.Rel(path), err)
+		}
 	}
 	return nil
 }
@@ -336,8 +360,6 @@ func size(n int64) string {
 	return fmt.Sprintf("%d B", n)
 }
 
-// writePlaylist writes an M3U of every track of the playlist that is in the
-// library, in playlist order, where Navidrome will pick it up.
 func (s *session) writePlaylist(e *env, results []download.Result) error {
 	paths := download.Placed(s.items, results)
 	if len(paths) == 0 {

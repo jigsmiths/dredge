@@ -7,7 +7,7 @@ import (
 
 	"github.com/jigsmiths/dredge/internal/match"
 	"github.com/jigsmiths/dredge/internal/resolve"
-	"github.com/jigsmiths/dredge/internal/spotify"
+	"github.com/jigsmiths/dredge/internal/source"
 	"github.com/jigsmiths/dredge/internal/track"
 )
 
@@ -70,7 +70,7 @@ func searchCommand(ctx context.Context, e *env, args []string) error {
 	}
 	s := &session{
 		d: d, o: o, layout: o.layout(), items: []resolve.Item{it},
-		col: &spotify.Collection{Kind: spotify.KindTrack, Name: c.Title, Tracks: []track.Track{t}},
+		col: &source.Collection{Kind: source.Track, Name: c.Title, Tracks: []track.Track{t}},
 	}
 	s.list(e)
 	return s.get(ctx, e)

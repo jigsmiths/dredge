@@ -2,98 +2,69 @@
 
 [![ci](https://github.com/jigsmiths/dredge/actions/workflows/ci.yml/badge.svg)](https://github.com/jigsmiths/dredge/actions/workflows/ci.yml)
 
-Download singles, albums and Spotify playlists as tagged FLAC into a music library, without a browser. A Go CLI, plus a server with a job queue, an HTTP API and a small web page to watch downloads.
+dredge downloads singles, albums and Spotify or ListenBrainz playlists as tagged FLAC into a music library, without a browser. It is a Go CLI and a server with a job queue, an HTTP API and a small web page.
 
-**Status:** `resolve`, `get`, `scan` and `serve` work. Spotify and Monochrome are unofficial APIs and can change without notice.
+- Skips what the library already has and never overwrites a file.
+- Keeps a wanted list for tracks the catalogue lacks, and can look for them on Soulseek through [slskd](https://github.com/slskd/slskd).
+- Follows each Navidrome user's ListenBrainz recommendation playlists and removes the tracks nobody kept.
 
-## Usage
+Spotify and Monochrome are unofficial APIs and can change without notice.
+
+## Install
 
 ```sh
-dredge resolve <spotify-link>   # list each track: have, need, no_match
-dredge get <spotify-link>       # download what is needed
-dredge search heart barracuda   # find a track by name, numbered
-dredge search heart barracuda --get 2   # download result 2
-dredge scan                     # index the library
-dredge serve                    # API and web page on :8080
+docker run -d -p 8080:8080 \
+  -v /path/to/music:/music -v dredge-data:/data \
+  -e DREDGE_API_KEY=change-me \
+  ghcr.io/jigsmiths/dredge
 ```
 
-Links can be a playlist, an album or a track. To fetch one song by name, `search` lists the downloadable recordings and `--get N` downloads the one you pick; nothing is chosen for you. A picked track goes to `Singles/` like MusicGrabber's, and dredge reads its release from Monochrome to tag the album, album artist, date, disc and track number, so Navidrome groups it properly. If that lookup fails, the track is still downloaded with the basic tags. `get` never overwrites a file and skips what the library already has, so rerunning it resumes. Ctrl-C stops cleanly and leaves no partial files.
+Open `http://localhost:8080` and paste a link or type a song name. The container runs as uid 1000, which must own the music folder. Binaries are on the [releases page](https://github.com/jigsmiths/dredge/releases).
 
-Flags: `--music DIR`, `--singles-dir NAME`, `--workers N`, `--attempts N`, `--db PATH`, `--no-scan`.
+The CLI does the same without the server:
+
+```sh
+dredge get <link>                       # download a playlist, album or track
+dredge search heart barracuda --get 2   # find a song by name and download result 2
+dredge serve                            # API and web page on :8080
+```
+
+Run `dredge` with no command to see every command and flag.
+
+## Settings
 
 | Env | Default | |
 |---|---|---|
 | `MUSIC_DIR` | `/music` | library root |
-| `DREDGE_SINGLES_DIR` | `Singles` | singles folder under the root; `-` for none |
-| `WORKERS` | `4` | parallel lookups and downloads |
+| `DB_PATH` | per-user config dir | index database; the image sets `/data/dredge.db` |
 | `PORT` | `8080` | `serve` listen port |
+| `WORKERS` | `4` | parallel lookups and downloads |
 | `DREDGE_API_KEY` | unset | when set, `/api` needs it in an `X-Api-Key` header |
-| `DREDGE_WANT_INTERVAL` | `24h` | how often `serve` looks for wanted tracks again; `0` only on request |
-| `DREDGE_SLSKD_URL` | unset | slskd address, to look for wanted tracks on Soulseek |
-| `DREDGE_SLSKD_API_KEY` | unset | slskd API key |
-| `DREDGE_SLSKD_DIR` | unset | slskd's downloads folder, as dredge sees it |
-| `DB_PATH` | per-user config dir | index database (the image sets `/data/dredge.db`) |
+| `DREDGE_SINGLES_DIR` | `Singles` | singles folder under the root; `-` for none |
+| `DREDGE_WANT_INTERVAL` | `24h` | how often `serve` looks for wanted tracks again |
+| `DREDGE_SLSKD_URL`, `_API_KEY`, `_DIR` | unset | slskd address, API key and downloads folder, for Soulseek |
+| `DREDGE_NAVIDROME_URL` | unset | Navidrome address, for recommendations |
+| `DREDGE_SECRET_KEY` | unset | any long random text; encrypts the stored Navidrome passwords |
 
-## The library
+Without `DREDGE_API_KEY` every `/api` route is open, so keep dredge on a private network.
 
-dredge fits a library that MusicGrabber, Lidarr and Navidrome already share.
+## Recommendations
 
-- Playlist and single tracks go to `Singles/Artist/Title.flac`, as MusicGrabber files them.
-- Albums go to `Artist/Album/01 Title.flac`.
-- A playlist also gets `Singles/<name> (Spotify <id>).m3u` with relative paths, which Navidrome imports. Rerunning updates it.
-- `scan` reads FLAC, MP3, M4A and Ogg tags into a SQLite index of ISRC, title and artists. Opus files and untagged files under `Singles/` are indexed from their path. Hidden folders are skipped.
-- A track counts as already there when an ISRC matches, or the title and an artist match. Live and remix versions count as different tracks.
+Set `DREDGE_NAVIDROME_URL`, `DREDGE_SECRET_KEY` and `DREDGE_API_KEY`, then open "recommendations" on the web page. Add each Navidrome user with their password and ListenBrainz username. dredge and Navidrome must see the library under the same root folder.
 
-Files are written 0644 in 0755 folders. Run as the user that owns the library (uid 1000 on Altair). `get` refuses to run if the music dir does not exist, so an unmounted volume is never filled by accident.
+dredge downloads each user's newest playlist and keeps a public Navidrome playlist such as `Weekly Exploration (barend)`. Star a track in Navidrome to keep it. Only a star on the track itself counts, not one on its album or artist, a rating or a place in your own playlist. dredge only logs what it would remove until you switch off dry run on the page.
 
-## Server and API
+The [reference](docs/reference.md) has the API, the library layout and the removal rules.
 
-`dredge serve` queues links and works through them in the background, one job at a time with `WORKERS` tracks in parallel. Progress is kept in the database, so a restart picks up where it stopped. The web page at `/` takes a Spotify link or a song name (it lists results to pick from) and lists running jobs and history; click a job to see what is downloading, what is still to do and what passed.
+## Build from source
 
-| | |
-|---|---|
-| `GET /api/search?q=` | downloadable recordings for a query, one per ISRC: `isrc`, `title`, `artists`, `duration_ms` |
-| `POST /api/jobs` | `{"url": "<spotify link>"}` or a picked result `{"isrc", "title", "artists"}`; 202 and the job, or 200 and the existing job if that link is already queued or running; 400 for a bad link |
-| `GET /api/jobs` | newest first, with per-status counts; `?status=done` filters |
-| `GET /api/jobs/{id}` | the job and every track with its status |
-| `POST /api/jobs/{id}/retry` | run a finished job again; it skips what is now in the library |
-| `POST /api/jobs/{id}/cancel` | dequeue, or stop a running job and leave the rest undone |
-| `DELETE /api/jobs/{id}` | forget a finished job; files are never touched |
-| `GET /api/wanted` | tracks the catalogue did not have, newest first |
-| `POST /api/wanted` | `{"title", "artists"}` to want a song search did not find; 201 |
-| `POST /api/wanted/check` | look for every wanted track now; 202 |
-| `DELETE /api/wanted/{id}` | stop looking for a track |
-| `POST /api/scan` | re-index the library |
-| `GET /health` | liveness |
-
-Job statuses are `queued`, `resolving`, `running`, `done`, `partial` (finished, but a track failed; retry it), `failed` (the link could not be fetched) and `cancelled`. Track statuses are `pending`, `downloading`, `done`, `have`, `duplicate`, `not_stocked`, `lossy_only` (Monochrome only has it as AAC), `no_match`, `ambiguous` and `failed`. A `done` job can still hold tracks that were not fetched, such as `no_match`; the counts say how many.
-
-Tracks from a Spotify link that end `no_match` or `not_stocked` go on a wanted list, shown on the web page. A song search did not find can be added by title and artist below the results. dredge looks it up in Deezer's public catalogue for its exact title, length and ISRC, and later takes the recording with that ISRC. If Deezer has no single match, it is kept as typed, and stays wanted as `ambiguous` if the catalogue later has several versions. `serve` looks for them again every `DREDGE_WANT_INTERVAL`: one the catalogue now has is queued as a picked track, one the library now has is dropped, and the rest wait for the next look. `lossy_only` tracks are not kept, as search lists them and every look would fetch the same AAC.
-
-With the three `DREDGE_SLSKD_` settings, a wanted track the catalogue still lacks is looked for on Soulseek through [slskd](https://github.com/slskd/slskd), as a job of its own. Only a track with a known length goes: a FLAC qualifies when its length is within 5s, the file name is the title and an artist is in its path, and slskd reports 16 or 24 bit at 44.1kHz or more when it says. Users with a free slot are asked first, up to three. The file is checked for its real length, tagged from the wanted entry and filed as a single; slskd's copy is removed. dredge must be able to read and delete files in `DREDGE_SLSKD_DIR`. Soulseek files carry no ISRC, so a file converted from a lossy one can still pass.
-
-With `DREDGE_API_KEY` set, send `X-Api-Key` on `/api` calls; the web page asks for it once. `/health` and the page itself stay open. Without a key every `/api` route is open, so keep dredge behind your own auth or on a private network. `serve` refuses to start if the music dir does not exist.
-
-## How it works
-
-1. Spotify: an anonymous token from the embed page, then the web player's GraphQL API for playlists, albums and tracks of any length.
-2. Monochrome: searched by artist and title; its results carry the ISRC and list only downloadable tracks. Matching needs the same title, a shared artist and a length within 5s.
-3. The FLAC is streamed through a tagger (title, artists, album, album artist, track, disc, date, ISRC, cover) into a temp file, then renamed into place. Transient failures are retried.
-
-Monochrome serves whatever quality it has, often 24-bit, so tracks are 25 to 95 MB.
-
-## Development
-
-Needs [just](https://github.com/casey/just), Go and [golangci-lint](https://golangci-lint.run/). Node 24 is only needed to build `web/`.
+You need Go, Node and [just](https://github.com/casey/just).
 
 ```sh
-just setup          # once: point git at the repo hooks
-just check          # gofmt, lint and tests, as CI and the pre-commit hook run them
-just live           # smoke-test the real Spotify and Monochrome (network)
-just build          # builds web/ then the binary
+just setup     # once: use the repo's git hooks
+just check     # what CI runs: format, lint, tests
+just build     # build web/ and the binary
 ```
-
-Commits follow [conventional commits](https://www.conventionalcommits.org/) and are enforced by the hooks. After CI passes on `main`, the release workflow tags the next version with `svu` and publishes binaries and `ghcr.io/jigsmiths/dredge` with GoReleaser.
 
 ## License
 
