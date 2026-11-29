@@ -74,11 +74,12 @@ type Options struct {
 	Layout   library.Layout
 	Kind     library.Kind
 	Workers  int
-	Attempts int                                      // tries per track; 3 if zero
-	Backoff  func(n int) time.Duration                // wait before retry n; 3s times n if nil
-	Progress func(Result)                             // called once per item, one at a time
-	Started  func(resolve.Item)                       // called when a Need item begins, one at a time with Progress
-	Bytes    func(it resolve.Item, done, total int64) // bytes received so far; total is -1 if unknown. Called from several goroutines
+	Attempts int                                             // tries per track; 3 if zero
+	Backoff  func(n int) time.Duration                       // wait before retry n; 3s times n if nil
+	RateWait func(n int, hinted time.Duration) time.Duration // pause after the nth rate limit on a track; hinted is the server's Retry-After
+	Progress func(Result)                                    // called once per item, one at a time
+	Started  func(resolve.Item)                              // called when a Need item begins, one at a time with Progress
+	Bytes    func(it resolve.Item, done, total int64)        // bytes received so far; total is -1 if unknown. Called from several goroutines
 }
 
 func (o Options) attempts() int {
@@ -95,10 +96,56 @@ func (o Options) backoff(n int) time.Duration {
 	return time.Duration(n) * 3 * time.Second
 }
 
+const (
+	maxRateWaits = 5
+	maxRateWait  = 5 * time.Minute
+)
+
+func (o Options) rateWait(n int, hinted time.Duration) time.Duration {
+	if o.RateWait != nil {
+		return o.RateWait(n, hinted)
+	}
+	d := maxRateWait
+	if n < 5 {
+		d = 30 * time.Second << (n - 1)
+	}
+	return min(max(d, hinted), maxRateWait)
+}
+
+// cooldown is the pause every worker shares: a rate limit is per client, so one
+// refused download means the others would be refused too.
+type cooldown struct {
+	mu    sync.Mutex
+	until time.Time
+}
+
+func (c *cooldown) extend(d time.Duration) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if t := time.Now().Add(d); t.After(c.until) {
+		c.until = t
+	}
+}
+
+func (c *cooldown) wait(ctx context.Context) error {
+	for {
+		c.mu.Lock()
+		left := time.Until(c.until)
+		c.mu.Unlock()
+		if left <= 0 {
+			return ctx.Err()
+		}
+		if err := wait(ctx, left); err != nil {
+			return err
+		}
+	}
+}
+
 // Run downloads the Need items with at most Workers at once and returns a
 // result per item, in order. One item failing never affects the others.
 func Run(ctx context.Context, items []resolve.Item, src Source, rec Recorder, opt Options) []Result {
 	var place, progress sync.Mutex
+	cool := &cooldown{}
 	report := func(r Result) {
 		if opt.Progress != nil {
 			progress.Lock()
@@ -116,7 +163,7 @@ func Run(ctx context.Context, items []resolve.Item, src Source, rec Recorder, op
 			}
 		}
 		began := time.Now()
-		r := one(ctx, it, src, rec, opt, &place)
+		r := one(ctx, it, src, rec, opt, &place, cool)
 		logResult(r, time.Since(began))
 		report(r)
 		return r, nil
@@ -162,7 +209,7 @@ func logResult(r Result, took time.Duration) {
 	slog.Log(context.Background(), level, "track finished", args...)
 }
 
-func one(ctx context.Context, it resolve.Item, src Source, rec Recorder, opt Options, place *sync.Mutex) Result {
+func one(ctx context.Context, it resolve.Item, src Source, rec Recorder, opt Options, place *sync.Mutex, cool *cooldown) Result {
 	if it.Status != resolve.Need {
 		return Result{Item: it, Outcome: Skipped, Path: it.Path}
 	}
@@ -203,7 +250,7 @@ func one(ctx context.Context, it resolve.Item, src Source, rec Recorder, opt Opt
 	if wantMS == 0 {
 		wantMS = mono.DurationMS
 	}
-	tmp, err := fetch(fctx, src, mono, filepath.Dir(dst), tagsFor(it, cover), wantMS, opt)
+	tmp, err := fetch(fctx, src, mono, filepath.Dir(dst), tagsFor(it, cover), wantMS, opt, cool)
 	if errors.Is(err, monochrome.ErrLossyOnly) {
 		return Result{Item: it, Outcome: LossyOnly}
 	}
@@ -247,13 +294,12 @@ func one(ctx context.Context, it resolve.Item, src Source, rec Recorder, opt Opt
 // fetch downloads into a temp file in dir and returns its path. A transient
 // failure, such as the stream errors a long download can hit, is retried from
 // the start with a growing wait; a cancelled run is not.
-func fetch(ctx context.Context, src Source, mono monochrome.Track, dir string, tags flacmeta.Tags, wantMS int, opt Options) (string, error) {
+func fetch(ctx context.Context, src Source, mono monochrome.Track, dir string, tags flacmeta.Tags, wantMS int, opt Options, cool *cooldown) (string, error) {
 	var err error
-	for n := 1; n <= opt.attempts(); n++ {
-		if n > 1 {
-			if serr := wait(ctx, opt.backoff(n-1)); serr != nil {
-				return "", serr
-			}
+	limited := 0
+	for n := 1; n <= opt.attempts(); {
+		if serr := cool.wait(ctx); serr != nil {
+			return "", serr
 		}
 		var name string
 		if name, err = fetchOnce(ctx, src, mono, dir, tags, wantMS); err == nil {
@@ -262,7 +308,20 @@ func fetch(ctx context.Context, src Source, mono monochrome.Track, dir string, t
 		if ctx.Err() != nil || errors.Is(err, monochrome.ErrLossyOnly) || errors.Is(err, errWrongLength) {
 			break
 		}
+		var rl *monochrome.RateLimited
+		if errors.As(err, &rl) && limited < maxRateWaits {
+			limited++
+			d := opt.rateWait(limited, rl.After)
+			slog.Warn("rate limited, downloads pause", "track", mono.ID, "for", d)
+			cool.extend(d)
+			continue
+		}
 		slog.Warn("download attempt failed", "track", mono.ID, "attempt", n, "err", err)
+		if n++; n <= opt.attempts() {
+			if serr := wait(ctx, opt.backoff(n-1)); serr != nil {
+				return "", serr
+			}
+		}
 	}
 	return "", err
 }

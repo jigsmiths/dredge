@@ -488,9 +488,26 @@ func (c *Client) open(ctx context.Context, u string, from int64) (*http.Response
 	}
 	if from == 0 && resp.StatusCode != http.StatusOK {
 		_ = resp.Body.Close()
+		if resp.StatusCode == http.StatusTooManyRequests {
+			return nil, &RateLimited{After: retryAfter(resp)}
+		}
 		return nil, fmt.Errorf("monochrome: download: HTTP %d", resp.StatusCode)
 	}
 	return resp, nil
+}
+
+// RateLimited is a download the server refused for now. After is how long it
+// asked for, zero if it did not say.
+type RateLimited struct{ After time.Duration }
+
+func (*RateLimited) Error() string { return "monochrome: download: HTTP 429" }
+
+func retryAfter(resp *http.Response) time.Duration {
+	secs, err := strconv.Atoi(resp.Header.Get("Retry-After"))
+	if err != nil || secs < 0 {
+		return 0
+	}
+	return time.Duration(secs) * time.Second
 }
 
 // resumedAt reports whether resp is a partial response that starts at byte from.
