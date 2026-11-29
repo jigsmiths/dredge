@@ -147,9 +147,7 @@ func (m *Manager) SubmitRecommendation(ctx context.Context, link string) (Job, b
 	return m.queue(ctx, ref, Recommendation)
 }
 
-// RetryFailedTracks runs the last job for link again when it ended with failed
-// tracks, and reports whether it did.
-func (m *Manager) RetryFailedTracks(ctx context.Context, link string) (bool, error) {
+func (m *Manager) RetryFailedTracks(ctx context.Context, link string) (retried bool, err error) {
 	ref, err := source.Parse(link)
 	if err != nil {
 		return false, fmt.Errorf("%w: %w", ErrInvalid, err)

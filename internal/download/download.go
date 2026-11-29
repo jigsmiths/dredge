@@ -74,12 +74,12 @@ type Options struct {
 	Layout   library.Layout
 	Kind     library.Kind
 	Workers  int
-	Attempts int                                             // tries per track; 3 if zero
-	Backoff  func(n int) time.Duration                       // wait before retry n; 3s times n if nil
-	RateWait func(n int, hinted time.Duration) time.Duration // pause after the nth rate limit on a track; hinted is the server's Retry-After
-	Progress func(Result)                                    // called once per item, one at a time
-	Started  func(resolve.Item)                              // called when a Need item begins, one at a time with Progress
-	Bytes    func(it resolve.Item, done, total int64)        // bytes received so far; total is -1 if unknown. Called from several goroutines
+	Attempts int                       // tries per track; 3 if zero
+	Backoff  func(n int) time.Duration // wait before retry n; 3s times n if nil
+	RateWait func(rateLimits int, retryAfter time.Duration) time.Duration
+	Progress func(Result)                             // called once per item, one at a time
+	Started  func(resolve.Item)                       // called when a Need item begins, one at a time with Progress
+	Bytes    func(it resolve.Item, done, total int64) // bytes received so far; total is -1 if unknown. Called from several goroutines
 }
 
 func (o Options) attempts() int {
@@ -101,25 +101,23 @@ const (
 	maxRateWait  = 5 * time.Minute
 )
 
-func (o Options) rateWait(n int, hinted time.Duration) time.Duration {
+func (o Options) rateWait(rateLimits int, retryAfter time.Duration) time.Duration {
 	if o.RateWait != nil {
-		return o.RateWait(n, hinted)
+		return o.RateWait(rateLimits, retryAfter)
 	}
 	d := maxRateWait
-	if n < 5 {
-		d = 30 * time.Second << (n - 1)
+	if rateLimits < 5 {
+		d = 30 * time.Second << (rateLimits - 1)
 	}
-	return min(max(d, hinted), maxRateWait)
+	return min(max(d, retryAfter), maxRateWait)
 }
 
-// cooldown is the pause every worker shares: a rate limit is per client, so one
-// refused download means the others would be refused too.
-type cooldown struct {
+type sharedCooldown struct {
 	mu    sync.Mutex
 	until time.Time
 }
 
-func (c *cooldown) extend(d time.Duration) {
+func (c *sharedCooldown) extend(d time.Duration) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if t := time.Now().Add(d); t.After(c.until) {
@@ -127,7 +125,7 @@ func (c *cooldown) extend(d time.Duration) {
 	}
 }
 
-func (c *cooldown) wait(ctx context.Context) error {
+func (c *sharedCooldown) wait(ctx context.Context) error {
 	for {
 		c.mu.Lock()
 		left := time.Until(c.until)
@@ -145,7 +143,7 @@ func (c *cooldown) wait(ctx context.Context) error {
 // result per item, in order. One item failing never affects the others.
 func Run(ctx context.Context, items []resolve.Item, src Source, rec Recorder, opt Options) []Result {
 	var place, progress sync.Mutex
-	cool := &cooldown{}
+	cool := &sharedCooldown{}
 	report := func(r Result) {
 		if opt.Progress != nil {
 			progress.Lock()
@@ -209,7 +207,7 @@ func logResult(r Result, took time.Duration) {
 	slog.Log(context.Background(), level, "track finished", args...)
 }
 
-func one(ctx context.Context, it resolve.Item, src Source, rec Recorder, opt Options, place *sync.Mutex, cool *cooldown) Result {
+func one(ctx context.Context, it resolve.Item, src Source, rec Recorder, opt Options, place *sync.Mutex, cool *sharedCooldown) Result {
 	if it.Status != resolve.Need {
 		return Result{Item: it, Outcome: Skipped, Path: it.Path}
 	}
@@ -294,7 +292,7 @@ func one(ctx context.Context, it resolve.Item, src Source, rec Recorder, opt Opt
 // fetch downloads into a temp file in dir and returns its path. A transient
 // failure, such as the stream errors a long download can hit, is retried from
 // the start with a growing wait; a cancelled run is not.
-func fetch(ctx context.Context, src Source, mono monochrome.Track, dir string, tags flacmeta.Tags, wantMS int, opt Options, cool *cooldown) (string, error) {
+func fetch(ctx context.Context, src Source, mono monochrome.Track, dir string, tags flacmeta.Tags, wantMS int, opt Options, cool *sharedCooldown) (string, error) {
 	var err error
 	limited := 0
 	for n := 1; n <= opt.attempts(); {
@@ -311,7 +309,7 @@ func fetch(ctx context.Context, src Source, mono monochrome.Track, dir string, t
 		var rl *monochrome.RateLimited
 		if errors.As(err, &rl) && limited < maxRateWaits {
 			limited++
-			d := opt.rateWait(limited, rl.After)
+			d := opt.rateWait(limited, rl.RetryAfter)
 			slog.Warn("rate limited, downloads pause", "track", mono.ID, "for", d)
 			cool.extend(d)
 			continue

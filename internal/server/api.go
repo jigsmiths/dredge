@@ -21,7 +21,7 @@ import (
 
 type Options struct {
 	Jobs   *jobs.Manager
-	Recs   *recs.Service // optional: recommendation playlists
+	Recs   *recs.Service
 	Search resolve.Searcher
 	Scan   func(context.Context) (library.ScanStats, error)
 	APIKey string // when set, /api needs it in X-Api-Key

@@ -18,7 +18,7 @@ func TestARateLimitedDownloadSaysHowLongToWait(t *testing.T) {
 	var buf bytes.Buffer
 	_, err := f.client().Download(context.Background(), Track{ID: "1"}, &buf)
 	var limited *RateLimited
-	if !errors.As(err, &limited) || limited.After != 42*time.Second {
+	if !errors.As(err, &limited) || limited.RetryAfter != 42*time.Second {
 		t.Fatalf("err = %v, want a rate limit asking for 42s", err)
 	}
 	if buf.Len() != 0 {
@@ -31,7 +31,7 @@ func TestARateLimitWithoutRetryAfterGivesNoHint(t *testing.T) {
 	f.track = func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusTooManyRequests) }
 	_, err := f.client().Download(context.Background(), Track{ID: "1"}, &bytes.Buffer{})
 	var limited *RateLimited
-	if !errors.As(err, &limited) || limited.After != 0 {
+	if !errors.As(err, &limited) || limited.RetryAfter != 0 {
 		t.Fatalf("err = %v, want a rate limit with no hint", err)
 	}
 }

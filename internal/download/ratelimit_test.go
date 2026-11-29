@@ -21,7 +21,7 @@ func TestARateLimitIsWaitedOutWithoutUsingUpTheAttempts(t *testing.T) {
 	var calls atomic.Int32
 	src := &fakeSource{stocked: map[string]bool{"I": true}, body: func(w io.Writer) error {
 		if calls.Add(1) <= 5 {
-			return &monochrome.RateLimited{After: 7 * time.Second}
+			return &monochrome.RateLimited{RetryAfter: 7 * time.Second}
 		}
 		_, err := w.Write(flacFile())
 		return err
