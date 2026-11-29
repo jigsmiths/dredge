@@ -167,7 +167,7 @@ func (s *Service) SaveUser(ctx context.Context, in UserInput) (User, error) {
 		return User{}, err
 	}
 	if listenerChanged {
-		if err := s.st.forgetPlaylists(ctx, u.ID); err != nil {
+		if err := s.st.forgetListenBrainzPlaylists(ctx, u.ID); err != nil {
 			return User{}, err
 		}
 	}

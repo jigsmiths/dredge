@@ -218,14 +218,15 @@ func moveWithoutReplacing(src, dst string) error {
 	return nil
 }
 
-// removeEmptyDirsAbove stops at the library root and the singles folder.
-func (s *Service) removeEmptyDirsAbove(file string) {
+func (s *Service) belowLibraryRootAndSinglesFolder(dir string) bool {
 	root := filepath.Clean(s.opt.Layout.Root)
-	singles := filepath.Join(root, s.opt.Layout.SinglesDir)
-	for dir := filepath.Dir(file); dir != singles && strings.HasPrefix(dir, root+string(filepath.Separator)); dir = filepath.Dir(dir) {
-		if os.Remove(dir) != nil {
-			return
-		}
+	return dir != filepath.Join(root, s.opt.Layout.SinglesDir) && strings.HasPrefix(dir, root+string(filepath.Separator))
+}
+
+func (s *Service) removeEmptyFoldersAbove(file string) {
+	dir := filepath.Dir(file)
+	for s.belowLibraryRootAndSinglesFolder(dir) && os.Remove(dir) == nil {
+		dir = filepath.Dir(dir)
 	}
 }
 
@@ -268,7 +269,7 @@ func (s *Service) toTrash(ctx context.Context, rel, file string, now time.Time) 
 		_ = s.st.untrash(ctx, trashRel)
 		return fmt.Errorf("moving %s to the trash: %w", rel, err)
 	}
-	s.removeEmptyDirsAbove(file)
+	s.removeEmptyFoldersAbove(file)
 	slog.Info("unkept recommendation moved to the trash", "path", rel, "trash", trashRel)
 	return s.opt.Jobs.DropProvisional(ctx, rel)
 }
@@ -288,7 +289,7 @@ func (s *Service) purge(ctx context.Context, now time.Time) error {
 			errs = append(errs, err)
 			continue
 		}
-		s.removeEmptyDirsAbove(file)
+		s.removeEmptyFoldersAbove(file)
 		slog.Info("trash emptied of an old recommendation", "path", rel)
 		errs = append(errs, s.st.untrash(ctx, rel))
 	}

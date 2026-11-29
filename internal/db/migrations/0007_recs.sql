@@ -1,9 +1,9 @@
 CREATE TABLE IF NOT EXISTS rec_users (
     id                 INTEGER PRIMARY KEY AUTOINCREMENT,
     navidrome_user     TEXT NOT NULL UNIQUE,
-    navidrome_password BLOB NOT NULL, -- encrypted with DREDGE_SECRET_KEY
+    navidrome_password BLOB NOT NULL,
     listenbrainz_user  TEXT NOT NULL,
-    follow             TEXT NOT NULL, -- playlist types, one per line
+    follow             TEXT NOT NULL,
     created_at         INTEGER NOT NULL
 );
 
@@ -14,11 +14,11 @@ CREATE TABLE IF NOT EXISTS rec_settings (
 
 CREATE TABLE IF NOT EXISTS rec_playlists (
     user_id      INTEGER NOT NULL,
-    patch        TEXT NOT NULL, -- the type, as ListenBrainz names it
-    playlist     TEXT NOT NULL, -- its link, as in playlist_tracks
+    patch        TEXT NOT NULL,
+    playlist     TEXT NOT NULL,
     name         TEXT NOT NULL DEFAULT '',
     navidrome_id TEXT NOT NULL DEFAULT '',
-    synced       INTEGER NOT NULL DEFAULT 0, -- tracks in the Navidrome playlist
+    synced       INTEGER NOT NULL DEFAULT 0,
     total        INTEGER NOT NULL DEFAULT 0,
     found_at     INTEGER NOT NULL,
     synced_at    INTEGER,

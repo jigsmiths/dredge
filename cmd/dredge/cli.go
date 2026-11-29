@@ -360,8 +360,6 @@ func size(n int64) string {
 	return fmt.Sprintf("%d B", n)
 }
 
-// writePlaylist writes an M3U of every track of a Spotify playlist that is in the
-// library, in playlist order, where Navidrome will pick it up.
 func (s *session) writePlaylist(e *env, results []download.Result) error {
 	paths := download.Placed(s.items, results)
 	if len(paths) == 0 {

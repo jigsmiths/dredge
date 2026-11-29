@@ -192,8 +192,7 @@ func (s store) setCurrent(ctx context.Context, userID int64, patch, playlist, na
 	return err
 }
 
-// forgetPlaylists keeps each row's Navidrome playlist for the next one found.
-func (s store) forgetPlaylists(ctx context.Context, userID int64) error {
+func (s store) forgetListenBrainzPlaylists(ctx context.Context, userID int64) error {
 	_, err := s.db.ExecContext(ctx, `UPDATE rec_playlists SET playlist = '', name = '', synced = 0, total = 0, synced_at = NULL
 		WHERE user_id = ?`, userID)
 	return err
