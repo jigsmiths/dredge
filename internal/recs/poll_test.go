@@ -120,6 +120,42 @@ func TestPollQueuesAgainWhenAPlaylistNeverGotItsTracks(t *testing.T) {
 	}
 }
 
+func (r *rig) finished(u User, status jobs.Status) jobs.Job {
+	r.t.Helper()
+	j := r.queued()[0]
+	r.current(u, j.URL, barracuda)
+	if err := r.jobs.SetStatus(context.Background(), j.ID, status, ""); err != nil {
+		r.t.Fatal(err)
+	}
+	return j
+}
+
+func TestPollRunsAPlaylistAgainWhileSomeOfItsTracksFailed(t *testing.T) {
+	r := newRig(t)
+	u := r.user("alice")
+	r.offer("alice-lb", summary(week1, "weekly-exploration", day(22)))
+	r.poll()
+	j := r.finished(u, jobs.Partial)
+
+	r.poll()
+	if js := r.queued(); len(js) != 1 || js[0].ID != j.ID || js[0].Status != jobs.Queued {
+		t.Errorf("jobs = %+v, want the same job queued again", js)
+	}
+}
+
+func TestPollLeavesAPlaylistThatFinishedAlone(t *testing.T) {
+	r := newRig(t)
+	u := r.user("alice")
+	r.offer("alice-lb", summary(week1, "weekly-exploration", day(22)))
+	r.poll()
+	r.finished(u, jobs.Done)
+
+	r.poll()
+	if js := r.queued(); len(js) != 1 || js[0].Status != jobs.Done {
+		t.Errorf("jobs = %+v, want it left done", js)
+	}
+}
+
 func TestPollCarriesOnWhenOneListenerFails(t *testing.T) {
 	r := newRig(t)
 	r.user("alice")

@@ -89,6 +89,11 @@ func (s *Service) Poll(ctx context.Context) error {
 				return c.UserID == u.ID && c.Patch == patch && c.Playlist == link
 			})
 			if isCurrent && !s.neverGotItsTracks(ctx, link) {
+				if retried, err := s.opt.Jobs.RetryFailedTracks(ctx, link); err != nil {
+					errs = append(errs, fmt.Errorf("%s, %s: %w", u.ListenBrainzUser, patch, err))
+				} else if retried {
+					slog.Info("recommendation playlist runs again for the tracks that failed", "user", u.NavidromeUser, "type", patch)
+				}
 				continue
 			}
 			if _, _, err := s.opt.Jobs.SubmitRecommendation(ctx, link); err != nil {

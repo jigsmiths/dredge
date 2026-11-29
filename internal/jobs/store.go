@@ -184,6 +184,14 @@ func (s *Store) Get(ctx context.Context, id int64) (Job, error) {
 	return j, rows.Err()
 }
 
+func (s *Store) latest(ctx context.Context, url string) (Job, error) {
+	j, err := scanJob(s.db.QueryRowContext(ctx, `SELECT `+jobCols+` FROM jobs WHERE url = ? ORDER BY id DESC LIMIT 1`, url))
+	if errors.Is(err, sql.ErrNoRows) {
+		return Job{}, ErrNotFound
+	}
+	return j, err
+}
+
 // List returns jobs newest first, optionally only those with status.
 func (s *Store) List(ctx context.Context, status string) ([]Job, error) {
 	newest, args := `SELECT id FROM jobs`, []any{}
