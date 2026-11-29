@@ -29,7 +29,7 @@ type Due struct {
 }
 
 func (s store) trash(ctx context.Context, trashPath, path string, at time.Time) error {
-	_, err := s.db.ExecContext(ctx, `INSERT OR REPLACE INTO rec_trash (trash_path, path, trashed_at) VALUES (?, ?, ?)`, trashPath, path, at.Unix())
+	_, err := s.db.ExecContext(ctx, `INSERT OR REPLACE INTO rec_trash (trash_path, original_path, trashed_at) VALUES (?, ?, ?)`, trashPath, path, at.Unix())
 	return err
 }
 

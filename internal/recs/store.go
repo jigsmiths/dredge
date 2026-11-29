@@ -8,8 +8,8 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"slices"
 	"strconv"
-	"strings"
 	"time"
 )
 
@@ -50,8 +50,40 @@ type Current struct {
 
 type store struct{ db *sql.DB }
 
+func (s store) followedTypes(ctx context.Context) (map[int64][]string, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT user_id, patch FROM rec_followed_types`)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	followed := map[int64][]string{}
+	for rows.Next() {
+		var userID int64
+		var patch string
+		if err := rows.Scan(&userID, &patch); err != nil {
+			return nil, err
+		}
+		followed[userID] = append(followed[userID], patch)
+	}
+	return followed, rows.Err()
+}
+
+func inListedOrder(types []string) []string {
+	out := []string{}
+	for _, t := range FollowableTypes {
+		if slices.Contains(types, t) {
+			out = append(out, t)
+		}
+	}
+	return out
+}
+
 func (s store) users(ctx context.Context) ([]User, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT id, navidrome_user, navidrome_password, listenbrainz_user, follow FROM rec_users ORDER BY id`)
+	followed, err := s.followedTypes(ctx)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := s.db.QueryContext(ctx, `SELECT id, navidrome_user, sealed_navidrome_password, listenbrainz_user FROM rec_users ORDER BY id`)
 	if err != nil {
 		return nil, err
 	}
@@ -59,41 +91,57 @@ func (s store) users(ctx context.Context) ([]User, error) {
 	out := []User{}
 	for rows.Next() {
 		var u User
-		var follow string
-		if err := rows.Scan(&u.ID, &u.NavidromeUser, &u.sealed, &u.ListenBrainzUser, &follow); err != nil {
+		if err := rows.Scan(&u.ID, &u.NavidromeUser, &u.sealed, &u.ListenBrainzUser); err != nil {
 			return nil, err
 		}
-		u.Follow = strings.Split(follow, "\n")
+		u.Follow = inListedOrder(followed[u.ID])
 		out = append(out, u)
 	}
 	return out, rows.Err()
 }
 
 func (s store) user(ctx context.Context, id int64) (User, error) {
-	var u User
-	var follow string
-	err := s.db.QueryRowContext(ctx, `SELECT id, navidrome_user, navidrome_password, listenbrainz_user, follow FROM rec_users WHERE id = ?`, id).
-		Scan(&u.ID, &u.NavidromeUser, &u.sealed, &u.ListenBrainzUser, &follow)
-	if errors.Is(err, sql.ErrNoRows) {
-		return User{}, ErrNotFound
+	us, err := s.users(ctx)
+	if err != nil {
+		return User{}, err
 	}
-	u.Follow = strings.Split(follow, "\n")
-	return u, err
+	for _, u := range us {
+		if u.ID == id {
+			return u, nil
+		}
+	}
+	return User{}, ErrNotFound
 }
 
 func (s store) saveUser(ctx context.Context, u User) (int64, error) {
-	follow := strings.Join(u.Follow, "\n")
-	if u.ID != 0 {
-		_, err := s.db.ExecContext(ctx, `UPDATE rec_users SET navidrome_user = ?, navidrome_password = ?, listenbrainz_user = ?, follow = ? WHERE id = ?`,
-			u.NavidromeUser, u.sealed, u.ListenBrainzUser, follow, u.ID)
-		return u.ID, err
-	}
-	res, err := s.db.ExecContext(ctx, `INSERT INTO rec_users (navidrome_user, navidrome_password, listenbrainz_user, follow, created_at) VALUES (?, ?, ?, ?, ?)`,
-		u.NavidromeUser, u.sealed, u.ListenBrainzUser, follow, time.Now().Unix())
+	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return 0, err
 	}
-	return res.LastInsertId()
+	defer func() { _ = tx.Rollback() }()
+	if u.ID != 0 {
+		_, err = tx.ExecContext(ctx, `UPDATE rec_users SET navidrome_user = ?, sealed_navidrome_password = ?, listenbrainz_user = ? WHERE id = ?`,
+			u.NavidromeUser, u.sealed, u.ListenBrainzUser, u.ID)
+	} else {
+		var res sql.Result
+		res, err = tx.ExecContext(ctx, `INSERT INTO rec_users (navidrome_user, sealed_navidrome_password, listenbrainz_user, created_at) VALUES (?, ?, ?, ?)`,
+			u.NavidromeUser, u.sealed, u.ListenBrainzUser, time.Now().Unix())
+		if err == nil {
+			u.ID, err = res.LastInsertId()
+		}
+	}
+	if err != nil {
+		return 0, err
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM rec_followed_types WHERE user_id = ?`, u.ID); err != nil {
+		return 0, err
+	}
+	for _, patch := range u.Follow {
+		if _, err := tx.ExecContext(ctx, `INSERT OR IGNORE INTO rec_followed_types (user_id, patch) VALUES (?, ?)`, u.ID, patch); err != nil {
+			return 0, err
+		}
+	}
+	return u.ID, tx.Commit()
 }
 
 func (s store) deleteUser(ctx context.Context, id int64) error {
@@ -109,8 +157,10 @@ func (s store) deleteUser(ctx context.Context, id int64) error {
 	if n, _ := res.RowsAffected(); n == 0 {
 		return ErrNotFound
 	}
-	if _, err := tx.ExecContext(ctx, `DELETE FROM rec_playlists WHERE user_id = ?`, id); err != nil {
-		return err
+	for _, table := range []string{"rec_playlists", "rec_followed_types"} {
+		if _, err := tx.ExecContext(ctx, `DELETE FROM `+table+` WHERE user_id = ?`, id); err != nil {
+			return err
+		}
 	}
 	return tx.Commit()
 }
@@ -158,7 +208,7 @@ func (s store) saveSettings(ctx context.Context, in Settings) error {
 	return tx.Commit()
 }
 
-const currentCols = `user_id, patch, playlist, name, navidrome_id, synced, total, found_at, synced_at`
+const currentCols = `user_id, patch, playlist_url, name, navidrome_id, synced_tracks, total, found_at, synced_at`
 
 func (s store) currents(ctx context.Context) ([]Current, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT `+currentCols+` FROM rec_playlists ORDER BY user_id, patch`)
@@ -185,26 +235,26 @@ func (s store) currents(ctx context.Context) ([]Current, error) {
 }
 
 func (s store) setCurrent(ctx context.Context, userID int64, patch, playlist, name string) error {
-	_, err := s.db.ExecContext(ctx, `INSERT INTO rec_playlists (user_id, patch, playlist, name, found_at) VALUES (?, ?, ?, ?, ?)
-		ON CONFLICT (user_id, patch) DO UPDATE SET playlist = excluded.playlist, name = excluded.name,
-			found_at = excluded.found_at, synced = 0, total = 0, synced_at = NULL`,
+	_, err := s.db.ExecContext(ctx, `INSERT INTO rec_playlists (user_id, patch, playlist_url, name, found_at) VALUES (?, ?, ?, ?, ?)
+		ON CONFLICT (user_id, patch) DO UPDATE SET playlist_url = excluded.playlist_url, name = excluded.name,
+			found_at = excluded.found_at, synced_tracks = 0, total = 0, synced_at = NULL`,
 		userID, patch, playlist, name, time.Now().Unix())
 	return err
 }
 
 func (s store) forgetListenBrainzPlaylists(ctx context.Context, userID int64) error {
-	_, err := s.db.ExecContext(ctx, `UPDATE rec_playlists SET playlist = '', name = '', synced = 0, total = 0, synced_at = NULL
+	_, err := s.db.ExecContext(ctx, `UPDATE rec_playlists SET playlist_url = '', name = '', synced_tracks = 0, total = 0, synced_at = NULL
 		WHERE user_id = ?`, userID)
 	return err
 }
 
 func (s store) forgetNavidromePlaylists(ctx context.Context, userID int64) error {
-	_, err := s.db.ExecContext(ctx, `UPDATE rec_playlists SET navidrome_id = '', synced = 0, synced_at = NULL WHERE user_id = ?`, userID)
+	_, err := s.db.ExecContext(ctx, `UPDATE rec_playlists SET navidrome_id = '', synced_tracks = 0, synced_at = NULL WHERE user_id = ?`, userID)
 	return err
 }
 
 func (s store) setSynced(ctx context.Context, c Current) error {
-	_, err := s.db.ExecContext(ctx, `UPDATE rec_playlists SET navidrome_id = ?, synced = ?, total = ?, synced_at = ?
+	_, err := s.db.ExecContext(ctx, `UPDATE rec_playlists SET navidrome_id = ?, synced_tracks = ?, total = ?, synced_at = ?
 		WHERE user_id = ? AND patch = ?`, c.NavidromeID, c.SyncedTracks, c.Total, time.Now().Unix(), c.UserID, c.Patch)
 	return err
 }
