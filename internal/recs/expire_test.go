@@ -7,6 +7,8 @@ import (
 	"testing"
 	"time"
 
+	"golang.org/x/text/unicode/norm"
+
 	"github.com/jigsmiths/dredge/internal/jobs"
 )
 
@@ -148,6 +150,27 @@ func TestAFileExpiresOnlyAfterTheGracePeriod(t *testing.T) {
 	}
 }
 
+func TestAnExpiredTrackTakesItsEmptyFoldersWithIt(t *testing.T) {
+	r := newRig(t)
+	r.live()
+	const track = "Singles/Heart/Little Queen/Barracuda.flac"
+	r.provisional(track)
+	r.nd.index(track)
+	r.current(r.user("alice"), weekly, uprising)
+	r.expire(t0)
+	r.expire(days(14))
+	if r.exists("Singles/Heart") {
+		t.Error("the empty artist folder is still there")
+	}
+	if !r.exists("Singles") {
+		t.Error("the singles folder itself was removed")
+	}
+	r.expire(days(21))
+	if r.exists(".dredge-trash") {
+		t.Error("the emptied trash left folders behind")
+	}
+}
+
 func TestADryRunMovesNothing(t *testing.T) {
 	r := expiring(t)
 	if err := r.s.SaveSettings(context.Background(), Settings{GraceDays: 14, DryRun: true, CheckInterval: "6h"}); err != nil {
@@ -161,7 +184,7 @@ func TestADryRunMovesNothing(t *testing.T) {
 	if _, ok := r.rows()[barracuda]; !ok {
 		t.Error("a dry run forgot the file")
 	}
-	due, err := r.s.Due(context.Background(), days(30))
+	due, err := r.s.Due(context.Background())
 	if err != nil || len(due) != 1 || due[0].Path != barracuda || !due[0].ExpiresAt.Equal(days(14)) {
 		t.Errorf("due = %+v, %v", due, err)
 	}
@@ -178,6 +201,75 @@ func TestAStarByAnyUserKeepsTheFile(t *testing.T) {
 	r.expire(days(30))
 	if !r.exists(barracuda) || r.rows()[barracuda].KeptAt == nil {
 		t.Errorf("exists=%v row=%+v, want it kept", r.exists(barracuda), r.rows()[barracuda])
+	}
+}
+
+func TestAStarIsSeenWhenNavidromeSpellsTheAccentAnotherWay(t *testing.T) {
+	const halo = "Singles/Beyoncé/Halo.flac"
+	asNavidromeHasIt := norm.NFD.String(halo)
+	r := newRig(t)
+	r.live()
+	r.provisional(halo)
+	r.current(r.user("alice"), weekly, uprising)
+	r.nd.index(asNavidromeHasIt)
+	r.nd.mu.Lock()
+	r.nd.starred["alice"] = []string{asNavidromeHasIt}
+	r.nd.mu.Unlock()
+	r.expire(t0)
+	r.expire(days(30))
+	if !r.exists(halo) || r.rows()[halo].KeptAt == nil {
+		t.Errorf("exists=%v row=%+v, want it kept", r.exists(halo), r.rows()[halo])
+	}
+}
+
+func unfollowed(t *testing.T, change UserInput) *rig {
+	r := newRig(t)
+	r.live()
+	r.provisional(barracuda)
+	r.nd.index(barracuda, uprising)
+	u := r.user("alice")
+	r.current(u, weekly, barracuda)
+	r.sync()
+	change.ID, change.NavidromeUser = u.ID, "alice"
+	if _, err := r.s.SaveUser(context.Background(), change); err != nil {
+		t.Fatal(err)
+	}
+	stillListed := []jobs.Member{
+		{Pos: 0, Title: "Barracuda", Artists: []string{"Heart"}, Path: barracuda},
+		{Pos: 1, Title: "Uprising", Artists: []string{"Muse"}, Path: uprising},
+	}
+	if err := r.jobs.ReplaceMembersKeepingPaths(context.Background(), weekly, stillListed); err != nil {
+		t.Fatal(err)
+	}
+	return r
+}
+
+func (r *rig) leftToExpire(what string) {
+	r.t.Helper()
+	r.sync()
+	if p := r.onlyList(); len(p.SongIDs) != 1 || p.SongIDs[0] != "song-"+barracuda {
+		r.t.Errorf("%s: the Navidrome playlist changed to %v", what, p.SongIDs)
+	}
+	r.expire(t0)
+	r.expire(days(14))
+	if r.exists(barracuda) {
+		r.t.Errorf("%s: its track never expired", what)
+	}
+	if st, err := r.s.Status(context.Background()); err != nil || len(st.Users) != 1 || len(st.Users[0].Playlists) != 0 {
+		r.t.Errorf("%s: status = %+v, %v; want no playlist shown", what, st.Users, err)
+	}
+}
+
+func TestAnUnfollowedPlaylistIsLeftAloneAndItsTracksExpire(t *testing.T) {
+	unfollowed(t, UserInput{ListenBrainzUser: "alice-lb", Follow: []string{"weekly-jams"}}).leftToExpire("unfollowed")
+}
+
+func TestAnotherListenBrainzUserDropsTheOldUsersPlaylists(t *testing.T) {
+	r := unfollowed(t, UserInput{ListenBrainzUser: "bob-lb"})
+	r.leftToExpire("other ListenBrainz user")
+	cs, err := r.s.Currents(context.Background())
+	if err != nil || len(cs) != 1 || cs[0].NavidromeID == "" {
+		t.Errorf("rows = %+v, %v; want the Navidrome playlist remembered for the next one", cs, err)
 	}
 }
 

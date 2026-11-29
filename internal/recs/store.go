@@ -70,16 +70,15 @@ func (s store) users(ctx context.Context) ([]User, error) {
 }
 
 func (s store) user(ctx context.Context, id int64) (User, error) {
-	us, err := s.users(ctx)
-	if err != nil {
-		return User{}, err
+	var u User
+	var follow string
+	err := s.db.QueryRowContext(ctx, `SELECT id, navidrome_user, navidrome_password, listenbrainz_user, follow FROM rec_users WHERE id = ?`, id).
+		Scan(&u.ID, &u.NavidromeUser, &u.sealed, &u.ListenBrainzUser, &follow)
+	if errors.Is(err, sql.ErrNoRows) {
+		return User{}, ErrNotFound
 	}
-	for _, u := range us {
-		if u.ID == id {
-			return u, nil
-		}
-	}
-	return User{}, ErrNotFound
+	u.Follow = strings.Split(follow, "\n")
+	return u, err
 }
 
 func (s store) saveUser(ctx context.Context, u User) (int64, error) {
@@ -98,15 +97,22 @@ func (s store) saveUser(ctx context.Context, u User) (int64, error) {
 }
 
 func (s store) deleteUser(ctx context.Context, id int64) error {
-	res, err := s.db.ExecContext(ctx, `DELETE FROM rec_users WHERE id = ?`, id)
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	res, err := tx.ExecContext(ctx, `DELETE FROM rec_users WHERE id = ?`, id)
 	if err != nil {
 		return err
 	}
 	if n, _ := res.RowsAffected(); n == 0 {
 		return ErrNotFound
 	}
-	_, err = s.db.ExecContext(ctx, `DELETE FROM rec_playlists WHERE user_id = ?`, id)
-	return err
+	if _, err := tx.ExecContext(ctx, `DELETE FROM rec_playlists WHERE user_id = ?`, id); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 func (s store) settings(ctx context.Context) (Settings, error) {
@@ -136,15 +142,20 @@ func (s store) settings(ctx context.Context) (Settings, error) {
 }
 
 func (s store) saveSettings(ctx context.Context, in Settings) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
 	for k, v := range map[string]string{
 		"grace_days": strconv.Itoa(in.GraceDays), "dry_run": strconv.FormatBool(in.DryRun), "check_interval": in.CheckInterval,
 	} {
-		if _, err := s.db.ExecContext(ctx, `INSERT INTO rec_settings (key, value) VALUES (?, ?)
+		if _, err := tx.ExecContext(ctx, `INSERT INTO rec_settings (key, value) VALUES (?, ?)
 			ON CONFLICT (key) DO UPDATE SET value = excluded.value`, k, v); err != nil {
 			return err
 		}
 	}
-	return nil
+	return tx.Commit()
 }
 
 const currentCols = `user_id, patch, playlist, name, navidrome_id, synced, total, found_at, synced_at`
@@ -178,6 +189,18 @@ func (s store) setCurrent(ctx context.Context, userID int64, patch, playlist, na
 		ON CONFLICT (user_id, patch) DO UPDATE SET playlist = excluded.playlist, name = excluded.name,
 			found_at = excluded.found_at, synced = 0, total = 0, synced_at = NULL`,
 		userID, patch, playlist, name, time.Now().Unix())
+	return err
+}
+
+// forgetPlaylists keeps each row's Navidrome playlist for the next one found.
+func (s store) forgetPlaylists(ctx context.Context, userID int64) error {
+	_, err := s.db.ExecContext(ctx, `UPDATE rec_playlists SET playlist = '', name = '', synced = 0, total = 0, synced_at = NULL
+		WHERE user_id = ?`, userID)
+	return err
+}
+
+func (s store) forgetNavidromePlaylists(ctx context.Context, userID int64) error {
+	_, err := s.db.ExecContext(ctx, `UPDATE rec_playlists SET navidrome_id = '', synced = 0, synced_at = NULL WHERE user_id = ?`, userID)
 	return err
 }
 

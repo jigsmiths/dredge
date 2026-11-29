@@ -77,8 +77,8 @@ At every check of ListenBrainz, dredge removes the recommended files nobody kept
 
 - dredge downloaded it for a recommendation, and the library did not have it before.
 - No link, picked track or `dredge get` has found it since.
-- No configured user has starred it in Navidrome.
-- It is in no user's current playlist, and has not been for `grace_days`, which is 14 unless changed.
+- No configured user has starred the track itself in Navidrome. A star on its album or artist, a rating, a place in someone's own playlist, and a star from a Navidrome user who is not set up in dredge do not keep it.
+- It is in no user's current playlist, and has not been for `grace_days`, which is 14 unless changed. The playlist of a type a user no longer follows is not current.
 - It is still the file dredge wrote, judged by its size.
 - Navidrome has it indexed under the same path. dredge matches a star by path, so if Navidrome sees the library under another folder, dredge removes nothing and `unindexed` in `GET /api/recs` counts the files it left alone.
 

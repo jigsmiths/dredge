@@ -50,6 +50,7 @@ type Service struct {
 	mu           sync.Mutex
 	songIDByPath map[string]string
 	force        bool
+	retryAt      time.Time
 	unindexed    int
 	kick         chan struct{}
 }
@@ -126,11 +127,13 @@ func (s *Service) SaveUser(ctx context.Context, in UserInput) (User, error) {
 		return User{}, invalid("a Navidrome user and a ListenBrainz user are needed")
 	}
 	password := in.Password
+	listenerChanged, ownerChanged := false, false
 	if u.ID != 0 {
 		old, err := s.st.user(ctx, u.ID)
 		if err != nil {
 			return User{}, err
 		}
+		listenerChanged, ownerChanged = old.ListenBrainzUser != u.ListenBrainzUser, old.NavidromeUser != u.NavidromeUser
 		if password == "" {
 			if password, err = open(s.opt.Secret, old.sealed); err != nil {
 				return User{}, invalid("%v; type the password again", err)
@@ -150,17 +153,30 @@ func (s *Service) SaveUser(ctx context.Context, in UserInput) (User, error) {
 	} else if err != nil {
 		return User{}, invalid("ListenBrainz could not be reached: %v", err)
 	}
-	var err error
+	others, err := s.st.users(ctx)
+	if err != nil {
+		return User{}, err
+	}
+	if slices.ContainsFunc(others, func(o User) bool { return o.ID != u.ID && o.NavidromeUser == u.NavidromeUser }) {
+		return User{}, invalid("%s is already set up", u.NavidromeUser)
+	}
 	if u.sealed, err = seal(s.opt.Secret, password); err != nil {
 		return User{}, err
 	}
 	if u.ID, err = s.st.saveUser(ctx, u); err != nil {
-		if strings.Contains(err.Error(), "UNIQUE") {
-			return User{}, invalid("%s is already set up", u.NavidromeUser)
-		}
 		return User{}, err
 	}
-	s.Kick()
+	if listenerChanged {
+		if err := s.st.forgetPlaylists(ctx, u.ID); err != nil {
+			return User{}, err
+		}
+	}
+	if ownerChanged {
+		if err := s.st.forgetNavidromePlaylists(ctx, u.ID); err != nil {
+			return User{}, err
+		}
+	}
+	s.CheckNow()
 	return u, nil
 }
 
@@ -192,12 +208,33 @@ func playlistName(patch, user string) string {
 	return strings.Join(words, " ") + " (" + user + ")"
 }
 
+func stillFollowed(users []User, currents []Current) []Current {
+	out := []Current{}
+	for _, c := range currents {
+		if c.Playlist == "" {
+			continue
+		}
+		if slices.ContainsFunc(users, func(u User) bool { return u.ID == c.UserID && slices.Contains(u.Follow, c.Patch) }) {
+			out = append(out, c)
+		}
+	}
+	return out
+}
+
+func (s *Service) followedCurrents(ctx context.Context, users []User) ([]Current, error) {
+	currents, err := s.st.currents(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return stillFollowed(users, currents), nil
+}
+
 func (s *Service) Sync(ctx context.Context) error {
 	users, err := s.st.users(ctx)
 	if err != nil {
 		return err
 	}
-	currents, err := s.st.currents(ctx)
+	currents, err := s.followedCurrents(ctx, users)
 	if err != nil {
 		return err
 	}
@@ -262,6 +299,7 @@ func (s *Service) syncOne(ctx context.Context, sess Session, u User, c Current) 
 		}
 	}
 	c.Total = len(members)
+	storedID := c.NavidromeID
 	if len(ids) == 0 {
 		return nil
 	}
@@ -297,7 +335,7 @@ func (s *Service) syncOne(ctx context.Context, sess Session, u User, c Current) 
 		}
 		slog.Info("recommendation playlist created", "user", u.NavidromeUser, "name", name, "tracks", len(ids), "of", c.Total)
 	}
-	if c.SyncedTracks == len(ids) && c.SyncedAt != nil {
+	if c.NavidromeID == storedID && c.SyncedTracks == len(ids) && c.SyncedAt != nil {
 		return nil
 	}
 	c.SyncedTracks = len(ids)

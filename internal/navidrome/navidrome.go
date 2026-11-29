@@ -104,7 +104,7 @@ type Song struct {
 func (s *Session) songs(ctx context.Context, filter url.Values) ([]Song, error) {
 	var all []Song
 	for start := 0; ; start += pageSize {
-		q := url.Values{"_start": {strconv.Itoa(start)}, "_end": {strconv.Itoa(start + pageSize)}}
+		q := url.Values{"_start": {strconv.Itoa(start)}, "_end": {strconv.Itoa(start + pageSize)}, "_sort": {"id"}, "_order": {"ASC"}}
 		for k, v := range filter {
 			q[k] = v
 		}

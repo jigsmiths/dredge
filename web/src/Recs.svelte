@@ -142,7 +142,8 @@
     {#if status.due.length}
       <h2>{status.dry_run ? "Would be removed (dry run)" : "Will be removed"}</h2>
       <p class="muted">
-        In no current playlist, not starred and not asked for. Star a track in Navidrome to keep it.
+        In no current playlist, not starred and not asked for. Star a track in Navidrome to keep it. A star on the
+        album or artist, a rating or a place in your own playlist does not keep it.
       </p>
       {#each status.due as d (d.path)}
         <div class="user">

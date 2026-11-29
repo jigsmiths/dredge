@@ -11,6 +11,8 @@ import (
 	"sync"
 	"testing"
 
+	"golang.org/x/text/unicode/norm"
+
 	"github.com/jigsmiths/dredge/internal/db"
 	"github.com/jigsmiths/dredge/internal/jobs"
 	"github.com/jigsmiths/dredge/internal/library"
@@ -67,8 +69,12 @@ func (s *fakeSession) SongByPath(_ context.Context, path string) (navidrome.Song
 	s.f.mu.Lock()
 	defer s.f.mu.Unlock()
 	s.f.lookups++
-	id, ok := s.f.indexed[path]
-	return navidrome.Song{ID: id, Path: path}, ok, nil
+	for p, id := range s.f.indexed {
+		if norm.NFC.String(p) == norm.NFC.String(path) {
+			return navidrome.Song{ID: id, Path: p}, true, nil
+		}
+	}
+	return navidrome.Song{}, false, nil
 }
 
 func (s *fakeSession) Starred(context.Context) ([]navidrome.Song, error) {
@@ -360,6 +366,21 @@ func TestSyncWithNothingNewWritesNothing(t *testing.T) {
 	}
 }
 
+func TestASongNavidromeGaveANewIDIsFoundAgainAfterTheNextLook(t *testing.T) {
+	r := newRig(t)
+	r.current(r.user("alice"), weekly, barracuda)
+	r.nd.index(barracuda)
+	r.sync()
+	r.nd.mu.Lock()
+	r.nd.indexed[barracuda] = "song-after-a-rescan"
+	r.nd.mu.Unlock()
+	r.poll()
+	r.sync()
+	if got := r.onlyList().SongIDs; !reflect.DeepEqual(got, []string{"song-after-a-rescan"}) {
+		t.Errorf("songs = %v, want the id Navidrome uses now", got)
+	}
+}
+
 func TestSyncWaitsUntilNavidromeHasATrack(t *testing.T) {
 	r := newRig(t)
 	r.current(r.user("alice"), weekly, barracuda)
@@ -396,8 +417,31 @@ func TestADeletedNavidromePlaylistIsMadeAgain(t *testing.T) {
 	r.nd.lists = map[string]*navidrome.Playlist{}
 	r.nd.mu.Unlock()
 	r.sync()
+	r.sync()
 	if p := r.onlyList(); !p.Public || !reflect.DeepEqual(p.SongIDs, ids(barracuda)) {
 		t.Errorf("playlist = %+v", p)
+	}
+}
+
+func TestAnotherNavidromeUserGetsPlaylistsOfTheirOwn(t *testing.T) {
+	r := newRig(t)
+	u := r.user("alice")
+	r.nd.index(barracuda)
+	r.current(u, weekly, barracuda)
+	r.sync()
+	if _, err := r.s.SaveUser(context.Background(), UserInput{ID: u.ID, NavidromeUser: "bob", Password: "bobpass", ListenBrainzUser: "alice-lb"}); err != nil {
+		t.Fatal(err)
+	}
+	r.sync()
+	r.sync()
+	r.nd.mu.Lock()
+	defer r.nd.mu.Unlock()
+	owners := map[string][]string{}
+	for _, p := range r.nd.lists {
+		owners[p.Owner] = p.SongIDs
+	}
+	if len(r.nd.lists) != 2 || !reflect.DeepEqual(owners["alice"], ids(barracuda)) || !reflect.DeepEqual(owners["bob"], ids(barracuda)) {
+		t.Errorf("playlists by owner = %v, want alice's left alone and one made for bob", owners)
 	}
 }
 

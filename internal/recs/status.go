@@ -37,7 +37,7 @@ func (s *Service) Status(ctx context.Context) (Status, error) {
 	if err != nil {
 		return Status{}, err
 	}
-	currents, err := s.st.currents(ctx)
+	currents, err := s.followedCurrents(ctx, users)
 	if err != nil {
 		return Status{}, err
 	}
@@ -73,7 +73,7 @@ func (s *Service) Status(ctx context.Context) (Status, error) {
 	if err := s.st.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM rec_trash`).Scan(&out.Trash); err != nil {
 		return Status{}, err
 	}
-	if out.Due, err = s.Due(ctx, time.Now()); err != nil {
+	if out.Due, err = s.Due(ctx); err != nil {
 		return Status{}, err
 	}
 	if len(out.Due) > maxDue {

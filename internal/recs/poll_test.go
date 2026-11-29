@@ -138,6 +138,13 @@ func TestPollRunsAPlaylistAgainWhileSomeOfItsTracksFailed(t *testing.T) {
 	j := r.finished(u, jobs.Partial)
 
 	r.poll()
+	if js := r.queued(); len(js) != 1 || js[0].Status != jobs.Partial {
+		t.Fatalf("jobs = %+v, want it left alone for a day after it finished", js)
+	}
+	if _, err := r.conn.Exec(`UPDATE jobs SET finished_at = finished_at - 86400 WHERE id = ?`, j.ID); err != nil {
+		t.Fatal(err)
+	}
+	r.poll()
 	if js := r.queued(); len(js) != 1 || js[0].ID != j.ID || js[0].Status != jobs.Queued {
 		t.Errorf("jobs = %+v, want the same job queued again", js)
 	}
@@ -169,6 +176,44 @@ func TestPollCarriesOnWhenOneListenerFails(t *testing.T) {
 	}
 	if js := r.queued(); len(js) != 1 {
 		t.Errorf("jobs = %+v, want bob's playlist queued", js)
+	}
+}
+
+func TestAFailedLookAtListenBrainzIsTriedAgainSooner(t *testing.T) {
+	r := newRig(t)
+	r.user("alice")
+	ctx := context.Background()
+	r.lb.mu.Lock()
+	r.lb.err = errors.New("listenbrainz is down")
+	r.lb.mu.Unlock()
+	if err := r.s.Poll(ctx); err == nil {
+		t.Fatal("the failure was not reported")
+	}
+	if r.s.pollDue(ctx, time.Now().Add(20*time.Minute)) {
+		t.Error("due again after 20 minutes")
+	}
+	if !r.s.pollDue(ctx, time.Now().Add(31*time.Minute)) {
+		t.Error("not due half an hour after a failed look")
+	}
+	r.lb.mu.Lock()
+	r.lb.err = nil
+	r.lb.mu.Unlock()
+	r.poll()
+	if r.s.pollDue(ctx, time.Now().Add(31*time.Minute)) {
+		t.Error("still on the short wait after a look that worked")
+	}
+}
+
+func TestSavingAUserLooksAtListenBrainzStraightAway(t *testing.T) {
+	r := newRig(t)
+	r.user("alice")
+	r.poll()
+	if r.s.pollDue(context.Background(), time.Now()) {
+		t.Fatal("due again right after a look")
+	}
+	r.user("bob")
+	if !r.s.pollDue(context.Background(), time.Now()) {
+		t.Error("a second user waits for the next scheduled look")
 	}
 }
 

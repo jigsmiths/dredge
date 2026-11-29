@@ -108,7 +108,7 @@ func TestSongByPathFindsTheFileByItsRealPath(t *testing.T) {
 	if err != nil || !ok || got.ID != uprising || got.Title != "Uprising" {
 		t.Errorf("song = %+v ok=%v err=%v", got, ok, err)
 	}
-	if len(f.songs) != 1 || f.songs[0] != "_end=200&_start=0&path=Singles%2FMuse%2FUprising.flac" {
+	if len(f.songs) != 1 || f.songs[0] != "_end=200&_order=ASC&_sort=id&_start=0&path=Singles%2FMuse%2FUprising.flac" {
 		t.Errorf("queries = %v", f.songs)
 	}
 	if _, ok, err := s.SongByPath(context.Background(), "Singles/Muse/Other.flac"); ok || err != nil {

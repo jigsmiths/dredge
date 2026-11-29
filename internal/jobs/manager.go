@@ -147,7 +147,8 @@ func (m *Manager) SubmitRecommendation(ctx context.Context, link string) (Job, b
 	return m.queue(ctx, ref, Recommendation)
 }
 
-func (m *Manager) RetryFailedTracks(ctx context.Context, link string) (retried bool, err error) {
+// RetryFailedTracks leaves a job alone that finished less than rest ago.
+func (m *Manager) RetryFailedTracks(ctx context.Context, link string, rest time.Duration) (retried bool, err error) {
 	ref, err := source.Parse(link)
 	if err != nil {
 		return false, fmt.Errorf("%w: %w", ErrInvalid, err)
@@ -158,6 +159,9 @@ func (m *Manager) RetryFailedTracks(ctx context.Context, link string) (retried b
 	}
 	if err != nil {
 		return false, err
+	}
+	if j.FinishedAt != nil && time.Since(*j.FinishedAt) < rest {
+		return false, nil
 	}
 	return true, m.Retry(ctx, j.ID)
 }

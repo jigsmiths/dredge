@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/jigsmiths/dredge/internal/jobs"
+	"github.com/jigsmiths/dredge/internal/navidrome"
 )
 
 const (
@@ -63,7 +64,7 @@ func (s *Service) insideLibrary(rel string) (string, bool) {
 	return p, true
 }
 
-func (s *Service) Due(ctx context.Context, _ time.Time) ([]Due, error) {
+func (s *Service) Due(ctx context.Context) ([]Due, error) {
 	set, err := s.st.settings(ctx)
 	if err != nil {
 		return nil, err
@@ -92,6 +93,7 @@ func (s *Service) Expire(ctx context.Context, now time.Time) error {
 		return err
 	}
 	var sessions []Session
+	starredIDs := map[string]bool{}
 	for _, u := range users {
 		sess, err := s.session(ctx, u)
 		if err != nil {
@@ -103,13 +105,14 @@ func (s *Service) Expire(ctx context.Context, now time.Time) error {
 			return fmt.Errorf("nothing expires: stars of %s: %w", u.NavidromeUser, err)
 		}
 		for _, song := range starred {
+			starredIDs[song.ID] = true
 			if err := s.opt.Jobs.Keep(ctx, song.Path); err != nil {
 				return err
 			}
 		}
 	}
 
-	currents, err := s.st.currents(ctx)
+	currents, err := s.followedCurrents(ctx, users)
 	if err != nil {
 		return err
 	}
@@ -173,7 +176,7 @@ func (s *Service) Expire(ctx context.Context, now time.Time) error {
 			errs = append(errs, s.opt.Jobs.DropProvisional(ctx, p.Path))
 			continue
 		}
-		known, err := s.indexed(ctx, sessions, p.Path)
+		song, known, err := s.indexed(ctx, sessions, p.Path)
 		if err != nil {
 			errs = append(errs, err)
 			continue
@@ -181,6 +184,10 @@ func (s *Service) Expire(ctx context.Context, now time.Time) error {
 		if !known {
 			unindexed++
 			slog.Warn("not removed: Navidrome does not know this file by dredge's path, so a star on it could not be seen", "path", p.Path)
+			continue
+		}
+		if starredIDs[song.ID] {
+			errs = append(errs, s.opt.Jobs.Keep(ctx, p.Path))
 			continue
 		}
 		if set.DryRun {
@@ -204,22 +211,35 @@ func moveWithoutReplacing(src, dst string) error {
 	if err := os.Link(src, dst); err != nil {
 		return err
 	}
-	return os.Remove(src)
+	if err := os.Remove(src); err != nil {
+		_ = os.Remove(dst)
+		return err
+	}
+	return nil
 }
 
-func removeDirIfEmpty(dir string) { _ = os.Remove(dir) }
-
-func (s *Service) indexed(ctx context.Context, sessions []Session, path string) (bool, error) {
-	for _, sess := range sessions {
-		_, ok, err := sess.SongByPath(ctx, path)
-		if err != nil {
-			return false, err
-		}
-		if ok {
-			return true, nil
+// removeEmptyDirsAbove stops at the library root and the singles folder.
+func (s *Service) removeEmptyDirsAbove(file string) {
+	root := filepath.Clean(s.opt.Layout.Root)
+	singles := filepath.Join(root, s.opt.Layout.SinglesDir)
+	for dir := filepath.Dir(file); dir != singles && strings.HasPrefix(dir, root+string(filepath.Separator)); dir = filepath.Dir(dir) {
+		if os.Remove(dir) != nil {
+			return
 		}
 	}
-	return false, nil
+}
+
+func (s *Service) indexed(ctx context.Context, sessions []Session, path string) (navidrome.Song, bool, error) {
+	for _, sess := range sessions {
+		song, ok, err := sess.SongByPath(ctx, path)
+		if err != nil {
+			return navidrome.Song{}, false, err
+		}
+		if ok {
+			return song, true, nil
+		}
+	}
+	return navidrome.Song{}, false, nil
 }
 
 func (s *Service) toTrash(ctx context.Context, rel, file string, now time.Time) error {
@@ -248,7 +268,7 @@ func (s *Service) toTrash(ctx context.Context, rel, file string, now time.Time) 
 		_ = s.st.untrash(ctx, trashRel)
 		return fmt.Errorf("moving %s to the trash: %w", rel, err)
 	}
-	removeDirIfEmpty(filepath.Dir(file))
+	s.removeEmptyDirsAbove(file)
 	slog.Info("unkept recommendation moved to the trash", "path", rel, "trash", trashRel)
 	return s.opt.Jobs.DropProvisional(ctx, rel)
 }
@@ -268,7 +288,7 @@ func (s *Service) purge(ctx context.Context, now time.Time) error {
 			errs = append(errs, err)
 			continue
 		}
-		removeDirIfEmpty(filepath.Dir(file))
+		s.removeEmptyDirsAbove(file)
 		slog.Info("trash emptied of an old recommendation", "path", rel)
 		errs = append(errs, s.st.untrash(ctx, rel))
 	}

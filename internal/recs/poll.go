@@ -13,7 +13,11 @@ import (
 	"github.com/jigsmiths/dredge/internal/listenbrainz"
 )
 
-const checkedAt = "checked_at"
+const (
+	checkedAt         = "checked_at"
+	retryAfterFailure = 30 * time.Minute
+	rerunFailedEvery  = 24 * time.Hour
+)
 
 func (s store) meta(ctx context.Context, key string) (string, error) {
 	var v string
@@ -48,9 +52,9 @@ func (s *Service) CheckNow() {
 
 func (s *Service) pollDue(ctx context.Context, now time.Time) bool {
 	s.mu.Lock()
-	force := s.force
+	force, retryAt := s.force, s.retryAt
 	s.mu.Unlock()
-	if force {
+	if force || !retryAt.IsZero() && !now.Before(retryAt) {
 		return true
 	}
 	every := 6 * time.Hour
@@ -73,10 +77,12 @@ func (s *Service) Poll(ctx context.Context) error {
 		return err
 	}
 	var errs []error
+	var retryAt time.Time
 	for _, u := range users {
 		lists, err := s.opt.ListenBrainz.CreatedFor(ctx, u.ListenBrainzUser)
 		if err != nil {
 			errs = append(errs, fmt.Errorf("%s: %w", u.ListenBrainzUser, err))
+			retryAt = time.Now().Add(retryAfterFailure)
 			continue
 		}
 		for _, patch := range u.Follow {
@@ -89,7 +95,7 @@ func (s *Service) Poll(ctx context.Context) error {
 				return c.UserID == u.ID && c.Patch == patch && c.Playlist == link
 			})
 			if isCurrent && !s.neverGotItsTracks(ctx, link) {
-				if retried, err := s.opt.Jobs.RetryFailedTracks(ctx, link); err != nil {
+				if retried, err := s.opt.Jobs.RetryFailedTracks(ctx, link, rerunFailedEvery); err != nil {
 					errs = append(errs, fmt.Errorf("%s, %s: %w", u.ListenBrainzUser, patch, err))
 				} else if retried {
 					slog.Info("recommendation playlist runs again for the tracks that failed", "user", u.NavidromeUser, "type", patch)
@@ -111,7 +117,8 @@ func (s *Service) Poll(ctx context.Context) error {
 		}
 	}
 	s.mu.Lock()
-	s.force = false
+	s.force, s.retryAt = false, retryAt
+	s.songIDByPath = map[string]string{}
 	s.mu.Unlock()
 	if err := s.st.setMeta(ctx, checkedAt, strconv.FormatInt(time.Now().Unix(), 10)); err != nil {
 		errs = append(errs, err)
