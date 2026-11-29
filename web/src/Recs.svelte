@@ -118,7 +118,7 @@
     <p class="muted">
       {#if !status.on}Off until a user is added.{:else if status.checked_at}ListenBrainz checked {ago(status.checked_at)}.{:else}ListenBrainz
         not checked yet.{/if}
-      {status.provisional} on trial, {status.kept} kept, {status.trash} in the trash.
+      {status.provisional} not yet kept, {status.kept} kept, {status.trash} in the trash.
     </p>
     {#if status.unindexed}
       <p class="error">
