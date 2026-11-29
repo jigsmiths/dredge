@@ -229,7 +229,7 @@ func TestAPasswordIsStoredEncryptedAndNeverReturned(t *testing.T) {
 		t.Errorf("user = %+v", u)
 	}
 	var stored []byte
-	if err := r.conn.QueryRow(`SELECT navidrome_password FROM rec_users`).Scan(&stored); err != nil {
+	if err := r.conn.QueryRow(`SELECT sealed_navidrome_password FROM rec_users`).Scan(&stored); err != nil {
 		t.Fatal(err)
 	}
 	if strings.Contains(string(stored), "alicepass") {

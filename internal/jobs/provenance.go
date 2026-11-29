@@ -33,7 +33,7 @@ type Provisional struct {
 	Size       int64      `json:"size"`
 	AddedAt    time.Time  `json:"added_at"`
 	KeptAt     *time.Time `json:"kept_at,omitempty"`
-	UnlistedAt *time.Time `json:"unlisted_at,omitempty"`
+	UnlistedAt *time.Time `json:"in_no_playlist_since,omitempty"`
 }
 
 type Member struct {
@@ -49,7 +49,7 @@ func (p Provisional) SizeKnown() bool { return p.Size > 0 }
 
 func (s *Store) AddProvisional(ctx context.Context, path string, size int64) error {
 	_, err := s.db.ExecContext(ctx, `INSERT INTO provisional (path, size, added_at) VALUES (?, ?, ?)
-		ON CONFLICT (path) DO UPDATE SET size = excluded.size, added_at = excluded.added_at, kept_at = NULL, unlisted_at = NULL`,
+		ON CONFLICT (path) DO UPDATE SET size = excluded.size, added_at = excluded.added_at, kept_at = NULL, in_no_playlist_since = NULL`,
 		path, size, unix(time.Now()))
 	return err
 }
@@ -59,7 +59,7 @@ func (s *Store) SetUnlisted(ctx context.Context, path string, since *time.Time) 
 	if since != nil {
 		v = unix(*since)
 	}
-	_, err := s.db.ExecContext(ctx, `UPDATE provisional SET unlisted_at = ? WHERE path = ?`, v, path)
+	_, err := s.db.ExecContext(ctx, `UPDATE provisional SET in_no_playlist_since = ? WHERE path = ?`, v, path)
 	return err
 }
 
@@ -74,7 +74,7 @@ func (s *Store) Keep(ctx context.Context, path string) error {
 }
 
 func (s *Store) ListProvisional(ctx context.Context) ([]Provisional, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT path, size, added_at, kept_at, unlisted_at FROM provisional ORDER BY path`)
+	rows, err := s.db.QueryContext(ctx, `SELECT path, size, added_at, kept_at, in_no_playlist_since FROM provisional ORDER BY path`)
 	if err != nil {
 		return nil, err
 	}
@@ -99,7 +99,7 @@ func (s *Store) ReplaceMembersKeepingPaths(ctx context.Context, playlist string,
 		return err
 	}
 	defer func() { _ = tx.Rollback() }()
-	rows, err := tx.QueryContext(ctx, `SELECT key, path FROM playlist_tracks WHERE playlist = ? AND path <> ''`, playlist)
+	rows, err := tx.QueryContext(ctx, `SELECT key, path FROM playlist_tracks WHERE playlist_url = ? AND path <> ''`, playlist)
 	if err != nil {
 		return err
 	}
@@ -115,14 +115,14 @@ func (s *Store) ReplaceMembersKeepingPaths(ctx context.Context, playlist string,
 	if err := rows.Close(); err != nil {
 		return err
 	}
-	if _, err := tx.ExecContext(ctx, `DELETE FROM playlist_tracks WHERE playlist = ?`, playlist); err != nil {
+	if _, err := tx.ExecContext(ctx, `DELETE FROM playlist_tracks WHERE playlist_url = ?`, playlist); err != nil {
 		return err
 	}
 	for _, m := range members {
 		if m.Path == "" {
 			m.Path = had[m.key]
 		}
-		if _, err := tx.ExecContext(ctx, `INSERT INTO playlist_tracks (playlist, pos, key, title, artists, path) VALUES (?, ?, ?, ?, ?, ?)`,
+		if _, err := tx.ExecContext(ctx, `INSERT INTO playlist_tracks (playlist_url, pos, key, title, artists, path) VALUES (?, ?, ?, ?, ?, ?)`,
 			playlist, m.Pos, m.key, m.Title, strings.Join(m.Artists, "\n"), m.Path); err != nil {
 			return err
 		}
@@ -136,7 +136,7 @@ func (s *Store) FillMembers(ctx context.Context, key, path string) error {
 }
 
 func (s *Store) Members(ctx context.Context, playlist string) ([]Member, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT pos, key, title, artists, path FROM playlist_tracks WHERE playlist = ? ORDER BY pos`, playlist)
+	rows, err := s.db.QueryContext(ctx, `SELECT pos, key, title, artists, path FROM playlist_tracks WHERE playlist_url = ? ORDER BY pos`, playlist)
 	if err != nil {
 		return nil, err
 	}
