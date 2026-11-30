@@ -4,9 +4,9 @@ The [README](../README.md) covers installing and running dredge. This page holds
 
 ## The library
 
-dredge fits a library that MusicGrabber, Lidarr and Navidrome already share.
+dredge uses a layout that Navidrome, Lidarr and similar tools understand, so it can share a library with them.
 
-- Playlist and single tracks go to `Singles/Artist/Title.flac`, as MusicGrabber files them.
+- Playlist and single tracks go to `Singles/Artist/Title.flac`.
 - Albums go to `Artist/Album/01 Title.flac`.
 - A Spotify playlist also gets `Singles/<name> (Spotify <id>).m3u` with relative paths, which Navidrome imports. Rerunning updates it. A ListenBrainz playlist gets no file. dredge files its tracks as singles.
 - `scan` reads FLAC, MP3, M4A and Ogg tags into a SQLite index of ISRC, title and artists. It indexes Opus files and untagged files under `Singles/` from their path. It skips hidden folders.
@@ -67,7 +67,7 @@ Each user on the recommendations page has a Navidrome username and password, a L
 
 Every `check_interval`, dredge asks ListenBrainz for the playlists it made for each user and takes the newest of every followed type. The interval is 6h unless you change it on the page. dredge queues a new playlist as a job of its own, like a pasted link. The new playlist replaces the previous one as the user's current playlist. If the job for a current playlist ended with failed tracks, the next check runs that job again.
 
-For each user and type, dredge keeps one public Navidrome playlist, owned by that user and named like `Weekly Exploration (barend)`. Every five minutes dredge sets the playlist to the tracks of the current recommendation that Navidrome has indexed. A track that arrives later from the wanted list joins the playlist on a later round. Starting a Navidrome scan needs an admin, so a new file shows up only after Navidrome's own scan. dredge finds the playlist again by its id, so you can rename it in Navidrome.
+For each user and type, dredge keeps one public Navidrome playlist, owned by that user and named like `Weekly Exploration (alice)`. Every five minutes dredge sets the playlist to the tracks of the current recommendation that Navidrome has indexed. A track that arrives later from the wanted list joins the playlist on a later round. Starting a Navidrome scan needs an admin, so a new file shows up only after Navidrome's own scan. dredge finds the playlist again by its id, so you can rename it in Navidrome.
 
 ### What dredge removes
 
