@@ -62,6 +62,7 @@
     location.hash = tab === "recs" ? "#/recs" : "#/";
   }
 
+  const release = $derived(version.match(/^v?(\d+\.\d+\.\d+)$/)?.[1]);
   const current = $derived(jobs.filter(active));
   const history = $derived(jobs.filter((j) => !active(j)));
 </script>
@@ -72,7 +73,7 @@
     {#if version}
       <a
         class="version"
-        href={version === "dev" ? undefined : `https://github.com/jigsmiths/dredge/releases/tag/v${version}`}
+        href={release && `https://github.com/jigsmiths/dredge/releases/tag/v${release}`}
         target="_blank"
         rel="noopener noreferrer">{version}</a
       >

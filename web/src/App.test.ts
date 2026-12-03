@@ -62,6 +62,26 @@ describe("search", () => {
   });
 });
 
+describe("version link", () => {
+  const serve = (version: string) =>
+    vi.stubGlobal("fetch", vi.fn(async () => ({ json: async () => ({ version }) })));
+
+  test.each([
+    ["0.5.0", "https://github.com/jigsmiths/dredge/releases/tag/v0.5.0"],
+    ["v0.5.0", "https://github.com/jigsmiths/dredge/releases/tag/v0.5.0"],
+  ])("release %s links to its tag", async (version, href) => {
+    serve(version);
+    render(App);
+    expect((await screen.findByText(version)).getAttribute("href")).toBe(href);
+  });
+
+  test.each(["dev", "v0.5.0-3-gabc123", "v0.5.0-dirty", "abc123"])("%s is not a link", async (version) => {
+    serve(version);
+    render(App);
+    expect((await screen.findByText(version)).hasAttribute("href")).toBe(false);
+  });
+});
+
 test("the Recommendations tab moves to its page", async () => {
   const user = userEvent.setup();
   render(App);
