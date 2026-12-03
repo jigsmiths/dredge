@@ -3,6 +3,9 @@
   line-height: 1.5;
   font-weight: 400;
   color-scheme: dark;
+  --ui-primary: #3a7;
+  --ui-muted: #2a2a2a;
+  --ui-radius: 6px;
   color: #e0e0e0;
   background-color: #121212;
 }
@@ -44,4 +47,54 @@ body {
 }
 .chip.failed {
   background: #8a2d3b;
+}
+
+[data-slot="button"] {
+  height: auto;
+  padding: 0.55rem 1rem;
+  background: #3a7;
+  color: #fff;
+  border: 0;
+  font-size: inherit;
+  font-weight: 400;
+}
+[data-slot="button"].small {
+  padding: 0.3rem 0.8rem;
+}
+[data-slot="button"]:not([data-pending]) [data-show="pending"] {
+  display: none;
+}
+
+.spinner {
+  width: 0.9em;
+  height: 0.9em;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: spin 0.7s linear infinite;
+}
+
+[data-slot="progress"].loading {
+  margin: 0.8rem 0;
+  color: #9a9a9a;
+}
+[data-slot="progress-indicator"][data-indeterminate] {
+  animation: sweep 1.2s linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes sweep {
+  to {
+    background-position: -0.7rem 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .spinner,
+  [data-slot="progress-indicator"][data-indeterminate] {
+    animation: none;
+  }
 }
