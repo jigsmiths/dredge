@@ -1,5 +1,20 @@
 <script lang="ts">
   import { api, ago, type RecConfig, type RecStatus, type RecUser, type RecUserInput } from "./api";
+  import { confirm } from "@ui-sdk/svelte/alert-dialog";
+  import { Button } from "@ui-sdk/svelte/button";
+  import { Checkbox, CheckboxGroup, CheckboxIndicator } from "@ui-sdk/svelte/checkbox";
+  import { Field, FieldDescription, FieldLabel, FieldLegend, FieldSet } from "@ui-sdk/svelte/field";
+  import { Input } from "@ui-sdk/svelte/input";
+  import {
+    NumberInput,
+    NumberInputControl,
+    NumberInputDecrement,
+    NumberInputGroup,
+    NumberInputIncrement,
+  } from "@ui-sdk/svelte/number-input";
+  import { PasswordInput, PasswordInputControl, PasswordInputToggle } from "@ui-sdk/svelte/password-input";
+  import { Switch, SwitchThumb } from "@ui-sdk/svelte/switch";
+  import Loading from "./Loading.svelte";
 
   let cfg = $state<RecConfig | null>(null);
   let status = $state<RecStatus | null>(null);
@@ -89,19 +104,26 @@
     });
   }
 
+  async function removeUser(u: RecUser) {
+    const yes = await confirm({
+      title: `Remove ${u.navidrome_user}?`,
+      description: "Their playlists stop syncing. Tracks already downloaded stay in the library.",
+      confirmLabel: "Remove",
+    });
+    if (yes) run("User removed.", () => api.removeRecUser(u.id));
+  }
+
   function saveSettings(e: SubmitEvent) {
     e.preventDefault();
     run("Settings saved.", () => api.saveRecSettings(cfg!.settings));
   }
 </script>
 
-<p><a href="#/">Back</a></p>
-<h2>Recommendations</h2>
-<p class="muted">
+<p class="muted intro">
   Each user below gets the playlists ListenBrainz makes for them, copied into a public Navidrome playlist of their own.
 </p>
 {#if error}<p class="error">{error}</p>{/if}
-{#if saved}<p class="ok">{saved}</p>{/if}
+{#if saved}<p class="ok" role="status">{saved}</p>{/if}
 
 {#if cfg}
   {#if cfg.ready}
@@ -111,9 +133,9 @@
   {#if status}
     <div class="heading">
       <h2>Now</h2>
-      <button class="small" onclick={checkNow} disabled={checking || !status.on}
-        >{checking ? "Checking" : "Check now"}</button
-      >
+      <Button onclick={checkNow} disabled={checking || !status.on}>
+        {#if checking}<span class="spinner" aria-hidden="true"></span>Checking{:else}Check now{/if}
+      </Button>
     </div>
     <p class="muted">
       {#if !status.on}Off until a user is added.{:else if status.checked_at}ListenBrainz checked {ago(status.checked_at)}.{:else}ListenBrainz
@@ -129,7 +151,7 @@
     {/if}
     {#each status.users as u (u.id)}
       {#each u.playlists as p (p.type)}
-        <div class="user">
+        <div class="row pl">
           <span class="name">{label(p.type)} ({u.navidrome_user})</span>
           <span class="muted"
             >{p.name} · {p.synced} of {p.total} in Navidrome{#if p.synced_at} · synced {ago(p.synced_at)}{/if}</span
@@ -146,8 +168,8 @@
         album or artist, a rating or a place in your own playlist does not keep it.
       </p>
       {#each status.due as d (d.path)}
-        <div class="user">
-          <span class="name">{d.path}</span>
+        <div class="row pl">
+          <span class="name path">{d.path}</span>
           <span class="muted">after {day(d.expires_at)}</span>
         </div>
       {/each}
@@ -156,161 +178,125 @@
 
   <h2>Users</h2>
   {#each cfg.users as u (u.id)}
-    <div class="user">
+    <div class="row user">
       <span class="name">{u.navidrome_user}</span>
       <span class="muted">ListenBrainz {u.listenbrainz_user} · {u.follow.map(label).join(", ")}</span>
-      <button class="small" onclick={() => edit(u)}>Edit</button>
-      <button class="small" disabled={busy} onclick={() => run("User removed.", () => api.removeRecUser(u.id))}
-        >Remove</button
-      >
+      <Button onclick={() => edit(u)}>Edit</Button>
+      <Button data-variant="destructive" disabled={busy} onclick={() => removeUser(u)}>Remove</Button>
     </div>
   {:else}
     <p class="muted">No users yet.</p>
   {/each}
 
-  <form class="stack" onsubmit={saveUser}>
-    <h3>{editing ? "Change user" : "Add a user"}</h3>
-    <label>Navidrome username <input bind:value={form.navidrome_user} required autocomplete="off" /></label>
-    <label
-      >Navidrome password
-      <input
-        type="password"
-        bind:value={form.navidrome_password}
-        required={!editing}
-        placeholder={editing ? "leave empty to keep the stored one" : ""}
-        autocomplete="new-password"
-      /></label
-    >
-    <label>ListenBrainz username <input bind:value={form.listenbrainz_user} required autocomplete="off" /></label>
-    <fieldset>
-      <legend>Playlists to follow</legend>
-      {#each cfg.types as t (t)}
-        <label class="check"><input type="checkbox" value={t} bind:group={form.follow} /> {label(t)}</label>
-      {/each}
-    </fieldset>
-    <div class="row">
-      <button disabled={busy || !!cfg.ready}>{busy ? "Checking" : "Save"}</button>
-      {#if editing}<button type="button" class="plain" onclick={cancel}>Cancel</button>{/if}
+  <form class="panel" onsubmit={saveUser}>
+    <FieldSet>
+      <FieldLegend>{editing ? "Change user" : "Add a user"}</FieldLegend>
+      <div class="pair">
+        <Field>
+          <FieldLabel>Navidrome username</FieldLabel>
+          <Input bind:value={form.navidrome_user} required autocomplete="off" />
+        </Field>
+        <Field>
+          <FieldLabel>Navidrome password</FieldLabel>
+          <PasswordInput bind:value={form.navidrome_password} autoComplete="new-password">
+            <PasswordInputControl required={!editing} />
+            <PasswordInputToggle aria-label="Show password" />
+          </PasswordInput>
+          <FieldDescription
+            >{editing ? "Leave empty to keep the stored one." : "Stored encrypted and never shown again."}</FieldDescription
+          >
+        </Field>
+      </div>
+      <Field>
+        <FieldLabel>ListenBrainz username</FieldLabel>
+        <Input bind:value={form.listenbrainz_user} required autocomplete="off" />
+      </Field>
+    </FieldSet>
+    <FieldSet>
+      <FieldLegend>Playlists to follow</FieldLegend>
+      <CheckboxGroup bind:value={form.follow}>
+        {#each cfg.types as t (t)}
+          <label data-slot="label">
+            <Checkbox value={t}><CheckboxIndicator /></Checkbox>
+            {label(t)}
+          </label>
+        {/each}
+      </CheckboxGroup>
+    </FieldSet>
+    <div class="actions">
+      <Button type="submit" data-variant="solid" disabled={busy || !!cfg.ready} focusableWhenDisabled>
+        {#if busy}<span class="spinner" aria-hidden="true"></span>Checking{:else}Save{/if}
+      </Button>
+      {#if editing}<Button onclick={cancel}>Cancel</Button>{/if}
     </div>
-    <p class="muted">The password is stored encrypted and is never shown again.</p>
   </form>
 
   <h2>Settings</h2>
-  <form class="stack" onsubmit={saveSettings}>
-    <label
-      >Days an unkept track stays after it left every playlist
-      <input type="number" min="1" bind:value={cfg.settings.grace_days} required /></label
-    >
-    <label
-      >Check ListenBrainz every
-      <input bind:value={cfg.settings.check_interval} required placeholder="6h" /></label
-    >
-    <label class="check"
-      ><input type="checkbox" bind:checked={cfg.settings.dry_run} /> Dry run: only log what would be removed</label
-    >
-    <div class="row"><button disabled={busy}>Save settings</button></div>
+  <form class="panel" onsubmit={saveSettings}>
+    <Field>
+      <FieldLabel>Days to keep</FieldLabel>
+      <NumberInput bind:value={cfg.settings.grace_days} min={1} required>
+        <NumberInputGroup>
+          <NumberInputDecrement aria-label="Fewer days" />
+          <NumberInputControl />
+          <NumberInputIncrement aria-label="More days" />
+        </NumberInputGroup>
+      </NumberInput>
+      <FieldDescription>How long an unkept track stays after it left every playlist.</FieldDescription>
+    </Field>
+    <Field>
+      <FieldLabel>Check ListenBrainz every</FieldLabel>
+      <Input bind:value={cfg.settings.check_interval} required placeholder="6h" />
+      <FieldDescription>A duration like 6h or 30m.</FieldDescription>
+    </Field>
+    <Field class="toggle">
+      <div>
+        <FieldLabel>Dry run</FieldLabel>
+        <FieldDescription>Only log what would be removed.</FieldDescription>
+      </div>
+      <Switch bind:checked={cfg.settings.dry_run}><SwitchThumb /></Switch>
+    </Field>
+    <div class="actions"><Button type="submit" data-variant="solid" disabled={busy}>Save settings</Button></div>
   </form>
+{:else if !error}
+  <Loading label="Loading recommendations" />
 {/if}
 
 <style>
-  h3 {
-    margin: 0;
-    font-size: 1rem;
+  .intro {
+    margin-top: 1.2rem;
+  }
+  .pl {
+    grid-template-columns: 1fr 2fr;
   }
   .user {
-    display: grid;
     grid-template-columns: 1fr 2fr auto auto;
-    gap: 0.6rem;
-    align-items: center;
-    padding: 0.5rem 0.8rem;
-    margin-bottom: 0.3rem;
-    background: #1b1b1b;
-    border-radius: 6px;
   }
-  .heading {
-    display: flex;
-    align-items: baseline;
-    justify-content: space-between;
+  .pair {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0.8rem;
   }
-  .stack {
-    display: flex;
-    flex-direction: column;
-    gap: 0.7rem;
-    margin: 1rem 0;
-    padding: 0.9rem;
-    background: #1b1b1b;
-    border-radius: 6px;
-  }
-  label {
-    display: flex;
-    flex-direction: column;
-    gap: 0.25rem;
-    font-size: 0.85rem;
-    color: #bbb;
-  }
-  label.check {
+  .panel :global(.toggle) {
     flex-direction: row;
+    justify-content: space-between;
     align-items: center;
-    gap: 0.5rem;
   }
-  fieldset {
-    border: 1px solid #333;
-    border-radius: 6px;
-    display: flex;
-    gap: 1rem;
-    flex-wrap: wrap;
+  .path {
+    white-space: normal;
+    overflow-wrap: anywhere;
   }
-  legend {
-    font-size: 0.85rem;
-    color: #bbb;
-  }
-  input:not([type="checkbox"]) {
-    padding: 0.5rem 0.7rem;
-    background: #1e1e1e;
-    color: inherit;
-    border: 1px solid #333;
-    border-radius: 6px;
-  }
-  .row {
-    display: flex;
-    gap: 0.5rem;
-  }
-  button {
-    padding: 0.5rem 1rem;
-    background: #3a7;
-    color: #fff;
-    border: 0;
-    border-radius: 6px;
-    cursor: pointer;
-  }
-  button.small {
-    padding: 0.3rem 0.8rem;
-  }
-  button.plain {
-    background: #333;
-  }
-  button:disabled {
-    opacity: 0.5;
-    cursor: default;
-  }
-  h2 {
-    font-size: 0.85rem;
-    text-transform: uppercase;
-    letter-spacing: 0.06em;
-    color: #9a9a9a;
-    margin: 1.8rem 0 0.5rem;
-  }
-  .name {
-    font-weight: 500;
-  }
-  .muted {
-    color: #9a9a9a;
-    font-size: 0.85rem;
-  }
-  .error {
-    color: #cf6679;
-  }
-  .ok {
-    color: #3a7;
+  @media (max-width: 600px) {
+    .pl,
+    .pair {
+      grid-template-columns: 1fr;
+    }
+    .user {
+      grid-template-columns: 1fr auto auto;
+    }
+    .user .muted {
+      grid-row: 2;
+      grid-column: 1 / -1;
+    }
   }
 </style>

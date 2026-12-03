@@ -133,6 +133,19 @@ export const active = (j: { status: string }) =>
 
 export const isLink = (s: string) => /^(https?:\/\/|spotify:)/i.test(s.trim());
 
+export function splitTitleArtist(text: string): { title: string; artist: string } {
+  const by = text.match(/^(.+?)\s+by\s+(.+)$/i);
+  if (by) return { title: by[1], artist: by[2] };
+  const dash = text.match(/^(.+?)\s+[-\u{2013}]\s+(.+)$/u);
+  if (dash) return { title: dash[2], artist: dash[1] };
+  return { title: text, artist: "" };
+}
+
+export const jobLabel = (j: Job) =>
+  j.name || j.url.replace(/^https:\/\/(open\.spotify\.com|listenbrainz\.org)\//, "");
+
+export const count = (j: Job, k: string) => j.counts[k] ?? 0;
+
 export function clock(ms: number): string {
   const s = Math.floor(ms / 1000);
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;

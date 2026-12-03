@@ -25,6 +25,10 @@ web-build: web-install
         cd web && npm run build && touch dist/.gitkeep
     fi
 
+# Typecheck and test the frontend
+web-test:
+    cd web && npm run check && npm test
+
 # Run the frontend dev server (proxies /api and /health to :8080)
 web-dev:
     @cd web && npm run dev
@@ -71,6 +75,7 @@ check:
     test -z "$(gofmt -l .)"
     just lint
     just test
+    just web-test
 
 # Smoke-test the real Spotify, ListenBrainz and Monochrome (network)
 live:
