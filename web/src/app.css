@@ -1,65 +1,122 @@
 :root {
-  font-family: Inter, system-ui, Avenir, Helvetica, Arial, sans-serif;
-  line-height: 1.5;
-  font-weight: 400;
   color-scheme: dark;
+  --ui-background: #121212;
+  --ui-foreground: #e6e6e6;
+  --ui-muted: #232323;
+  --ui-muted-foreground: #a3a3a3;
+  --ui-border: #2c2c2c;
+  --ui-input: #666;
   --ui-primary: #3a7;
-  --ui-muted: #2a2a2a;
+  --ui-primary-foreground: #0b1a12;
+  --ui-destructive: #e5798a;
+  --ui-ring: #2a5a44;
+  --ui-ring-border: #3a7;
   --ui-radius: 6px;
-  color: #e0e0e0;
-  background-color: #121212;
+  --ui-font-size: 0.875rem;
+  --ui-font-sans: Inter, system-ui, Avenir, Helvetica, Arial, sans-serif;
+  --surface: #1b1b1b;
+  --surface-hover: #232323;
+
+  font-family: var(--ui-font-sans);
+  line-height: 1.5;
+  color: var(--ui-foreground);
+  background-color: var(--ui-background);
 }
 
 * {
   box-sizing: border-box;
-  margin: 0;
-  padding: 0;
 }
 
-#root {
-  width: 100%;
-  min-height: 100vh;
+body,
+h1,
+h2,
+h3,
+p {
+  margin: 0;
 }
 
 body {
-  margin: 0;
   min-height: 100vh;
-  background-color: #121212;
 }
 
-.chip {
-  font-size: 0.75rem;
-  padding: 0.1rem 0.5rem;
-  border-radius: 99px;
-  background: #333;
-  color: #e0e0e0;
-  align-self: center;
-}
-.chip.running,
-.chip.resolving {
-  background: #1d5a8a;
-}
-.chip.done {
-  background: #236b45;
-}
-.chip.partial {
-  background: #8a6d1d;
-}
-.chip.failed {
-  background: #8a2d3b;
+[data-slot="tabs-list"] {
+  gap: 0.5rem;
 }
 
-[data-slot="button"] {
-  height: auto;
-  padding: 0.55rem 1rem;
-  background: #3a7;
-  color: #fff;
-  border: 0;
-  font-size: inherit;
-  font-weight: 400;
+a {
+  color: #7bc;
 }
-[data-slot="button"].small {
-  padding: 0.3rem 0.8rem;
+
+h2 {
+  font-size: 0.85rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--ui-muted-foreground);
+  margin: 1.8rem 0 0.5rem;
+}
+
+.muted {
+  color: var(--ui-muted-foreground);
+  font-size: 0.85rem;
+}
+.error {
+  color: var(--ui-destructive);
+}
+.ok {
+  color: var(--ui-primary);
+}
+
+.heading {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+}
+
+.row {
+  display: grid;
+  gap: 0.2rem 0.8rem;
+  align-items: center;
+  padding: 0.6rem 0.8rem;
+  margin-bottom: 0.4rem;
+  background: var(--surface);
+  border-radius: var(--ui-radius);
+  color: inherit;
+  text-decoration: none;
+}
+a.row:hover {
+  background: var(--surface-hover);
+}
+.row .name {
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.panel {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  margin: 1rem 0;
+  padding: 1rem;
+  background: var(--surface);
+  border-radius: var(--ui-radius);
+}
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: end;
+}
+
+[data-slot="checkbox-group"] {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1.2rem;
+}
+
+[data-slot="progress"] {
+  min-width: 0;
 }
 [data-slot="button"]:not([data-pending]) [data-show="pending"] {
   display: none;
@@ -76,10 +133,58 @@ body {
 
 [data-slot="progress"].loading {
   margin: 0.8rem 0;
-  color: #9a9a9a;
+  color: var(--ui-muted-foreground);
 }
 [data-slot="progress-indicator"][data-indeterminate] {
   animation: sweep 1.2s linear infinite;
+}
+
+.chip {
+  font-size: 0.75rem;
+  padding: 0.1rem 0.5rem;
+  border-radius: 99px;
+  background: #333;
+  color: #e0e0e0;
+  justify-self: end;
+}
+.chip.running,
+.chip.resolving {
+  background: #1d5a8a;
+}
+.chip.done {
+  background: #236b45;
+}
+.chip.partial {
+  background: #8a6d1d;
+}
+.chip.failed {
+  background: #8a2d3b;
+}
+
+/* iOS zooms into any input with text under 16px. */
+@media (max-width: 600px) {
+  :root {
+    --ui-font-size: 1rem;
+  }
+  .row .name {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+}
+@media (pointer: coarse) {
+  :is(
+      [data-slot="button"],
+      [data-slot="input"],
+      [data-slot="tabs-tab"],
+      [data-slot="password-input"],
+      [data-slot="number-input-group"],
+      [data-slot="alert-dialog-close"]
+    ) {
+    min-height: 2.75rem;
+  }
+  :is([data-slot="number-input-decrement"], [data-slot="number-input-increment"]) {
+    min-width: 2.75rem;
+  }
 }
 
 @keyframes spin {

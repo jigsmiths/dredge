@@ -133,6 +133,11 @@ export const active = (j: { status: string }) =>
 
 export const isLink = (s: string) => /^(https?:\/\/|spotify:)/i.test(s.trim());
 
+export const jobLabel = (j: Job) =>
+  j.name || j.url.replace(/^https:\/\/(open\.spotify\.com|listenbrainz\.org)\//, "");
+
+export const count = (j: Job, k: string) => j.counts[k] ?? 0;
+
 export function clock(ms: number): string {
   const s = Math.floor(ms / 1000);
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
