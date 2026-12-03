@@ -1,6 +1,8 @@
 <script lang="ts">
   import { api, apiKey, Unauthorized, active, ago, clock, isLink, type Hit, type Job, type Wanted } from "./api";
+  import { Button } from "@ui-sdk/svelte/button";
   import JobDetail from "./JobDetail.svelte";
+  import Loading from "./Loading.svelte";
   import Recs from "./Recs.svelte";
 
   let jobs = $state<Job[]>([]);
@@ -16,6 +18,9 @@
   let hits = $state<Hit[] | null>(null);
   let searched = $state("");
   let busy = $state(false);
+  let searching = $state("");
+  let wanting = $state(false);
+  let loaded = $state(false);
   let version = $state("");
   let recs = $state(false);
 
@@ -39,6 +44,8 @@
     } catch (e) {
       if (e instanceof Unauthorized) needKey = true;
       else error = (e as Error).message;
+    } finally {
+      loaded = true;
     }
   }
 
@@ -61,6 +68,7 @@
   async function go(e: SubmitEvent) {
     e.preventDefault();
     const text = link.trim();
+    searching = text;
     busy = true;
     try {
       if (isLink(text)) {
@@ -101,6 +109,7 @@
 
   async function want(e: SubmitEvent) {
     e.preventDefault();
+    wanting = true;
     try {
       await api.want(wantTitle, wantArtist);
       hits = null;
@@ -109,6 +118,8 @@
       await refresh();
     } catch (e) {
       fail(e);
+    } finally {
+      wanting = false;
     }
   }
 
@@ -176,8 +187,17 @@
   {:else}
     <form class="row" onsubmit={go}>
       <input placeholder="Search for a song, or paste a Spotify or ListenBrainz link" bind:value={link} required />
-      <button disabled={busy}>{isLink(link) ? "Download" : "Search"}</button>
+      <Button type="submit" disabled={busy} focusableWhenDisabled>
+        {#if busy}
+          <span class="spinner" aria-hidden="true"></span>{isLink(searching) ? "Starting…" : "Searching…"}
+        {:else}
+          {isLink(link) ? "Download" : "Search"}
+        {/if}
+      </Button>
     </form>
+    {#if busy}
+      <Loading label={isLink(searching) ? "Starting the download" : `Searching for "${searching}"`} />
+    {/if}
     {#if error}<p class="error">{error}</p>{/if}
 
     {#if hits}
@@ -186,7 +206,9 @@
         <div class="hit">
           <span class="name">{h.title}</span>
           <span class="muted">{h.artists.join(", ")} · {clock(h.duration_ms)}</span>
-          <button onclick={() => pick(h)}>Download</button>
+          <Button class="small" onclick={() => pick(h)} pendingAnnouncement="Starting the download">
+            <span class="spinner" data-show="pending" aria-hidden="true"></span>Download
+          </Button>
         </div>
       {:else}
         <p class="muted">Nothing downloadable found.</p>
@@ -195,7 +217,13 @@
       <form class="row" onsubmit={want}>
         <input placeholder="Title" bind:value={wantTitle} required />
         <input placeholder="Artist" bind:value={wantArtist} required />
-        <button>Want this</button>
+        <Button type="submit" disabled={wanting} focusableWhenDisabled>
+          {#if wanting}
+            <span class="spinner" aria-hidden="true"></span>Adding…
+          {:else}
+            Want this
+          {/if}
+        </Button>
       </form>
     {/if}
 
@@ -210,13 +238,19 @@
         {/if}
       </a>
     {:else}
-      <p class="muted">Nothing running.</p>
+      {#if loaded}
+        <p class="muted">Nothing running.</p>
+      {:else}
+        <Loading label="Loading jobs" />
+      {/if}
     {/each}
 
     {#if wanted.length}
       <div class="heading">
         <h2>Wanted</h2>
-        <button class="small" onclick={checkNow} disabled={checking}>{checking ? "Checking" : "Check now"}</button>
+        <Button class="small" onclick={checkNow} disabled={checking}>
+          {#if checking}<span class="spinner" aria-hidden="true"></span>Checking{:else}Check now{/if}
+        </Button>
       </div>
       <p class="muted">Not in the catalogue yet. Looked for again regularly and downloaded when found.</p>
       {#each wanted as w (w.id)}
@@ -225,7 +259,9 @@
           <span class="muted"
             >{w.artists.join(", ")}{#if w.checked_at} · checked {ago(w.checked_at)}{/if}</span
           >
-          <button class="small" onclick={() => unwant(w)}>Remove</button>
+          <Button class="small" onclick={() => unwant(w)} pendingAnnouncement="Removing">
+            <span class="spinner" data-show="pending" aria-hidden="true"></span>Remove
+          </Button>
         </div>
       {/each}
     {/if}
@@ -242,7 +278,7 @@
         </span>
       </a>
     {:else}
-      <p class="muted">No finished jobs yet.</p>
+      {#if loaded}<p class="muted">No finished jobs yet.</p>{/if}
     {/each}
   {/if}
 </main>
@@ -312,10 +348,6 @@
   }
   .hit .muted {
     grid-column: auto;
-  }
-  .hit button,
-  button.small {
-    padding: 0.3rem 0.8rem;
   }
   .heading {
     display: flex;

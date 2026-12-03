@@ -1,5 +1,6 @@
 <script lang="ts">
   import { api, active, size, type JobDetail, type Track } from "./api";
+  import Loading from "./Loading.svelte";
 
   let { id }: { id: number } = $props();
 
@@ -145,7 +146,7 @@
 {:else if error}
   <p class="error">{error}</p>
 {:else}
-  <p class="muted">Loading...</p>
+  <Loading label="Loading job" />
 {/if}
 
 <style>
