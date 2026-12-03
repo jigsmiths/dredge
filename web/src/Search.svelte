@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { api, clock, isLink, type Hit } from "./api";
+  import { api, clock, isLink, splitTitleArtist, type Hit } from "./api";
   import { Button } from "@ui-sdk/svelte/button";
   import { Field, FieldDescription, FieldLabel, FieldLegend, FieldSet } from "@ui-sdk/svelte/field";
   import { Input } from "@ui-sdk/svelte/input";
@@ -20,7 +20,6 @@
   let wantArtist = $state("");
   let wanting = $state(false);
 
-  // A link starts a download; anything else searches, and the user picks.
   async function go(e: SubmitEvent) {
     e.preventDefault();
     const text = link.trim();
@@ -38,10 +37,7 @@
         hits = await api.search(text);
         searched = text;
         error = "";
-        // "song by artist" or "artist - song" splits into the two fields; otherwise the artist is left to fill in
-        const by = text.match(/^(.+?)\s+by\s+(.+)$/i);
-        const dash = text.match(/^(.+?)\s+[-\u{2013}]\s+(.+)$/u);
-        [wantTitle, wantArtist] = by ? [by[1], by[2]] : dash ? [dash[2], dash[1]] : [text, ""];
+        ({ title: wantTitle, artist: wantArtist } = splitTitleArtist(text));
       }
     } catch (e) {
       onfail(e);
