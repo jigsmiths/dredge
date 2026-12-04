@@ -11,6 +11,9 @@
   let link = $state("");
   let error = $state("");
   let needKey = $state(false);
+  let changingKey = $state(false);
+  let rejected = $state(false);
+  let ready = $state(false);
   let keyInput = $state("");
   let selected = $state<number | null>(null);
   let hits = $state<Hit[] | null>(null);
@@ -37,8 +40,9 @@
       needKey = false;
       error = "";
     } catch (e) {
-      if (e instanceof Unauthorized) needKey = true;
-      else error = (e as Error).message;
+      fail(e);
+    } finally {
+      ready = true;
     }
   }
 
@@ -53,8 +57,10 @@
   });
 
   function fail(e: unknown) {
-    if (e instanceof Unauthorized) needKey = true;
-    else error = (e as Error).message;
+    if (e instanceof Unauthorized) {
+      needKey = true;
+      rejected = apiKey.get() !== "";
+    } else error = (e as Error).message;
   }
 
   // A link starts a download; anything else searches, and the user picks.
@@ -136,6 +142,7 @@
     e.preventDefault();
     apiKey.set(keyInput.trim());
     keyInput = "";
+    changingKey = false;
     refresh();
   }
 
@@ -160,16 +167,20 @@
       >
     {/if}
     <a class="version" href="#/recs">recommendations</a>
+    <button class="link" onclick={() => (changingKey = !changingKey)}>change key</button>
   </header>
 
-  {#if needKey}
+  {#if !ready}
+    <!-- wait for the first request so the key screen doesn't flash -->
+  {:else if needKey || changingKey}
+    <h2>API key</h2>
+    <p class="muted">Enter the API key to continue.</p>
+    {#if rejected && needKey}<p class="error">That key was not accepted.</p>{/if}
     <form class="row" onsubmit={saveKey}>
-      <input type="password" placeholder="API key" bind:value={keyInput} />
+      <input type="password" placeholder="API key" bind:value={keyInput} required />
       <button>Save</button>
     </form>
-  {/if}
-
-  {#if recs}
+  {:else if recs}
     <Recs />
   {:else if selected !== null}
     <JobDetail id={selected} />
@@ -269,6 +280,16 @@
     text-decoration: none;
   }
   .version:hover {
+    color: #ccc;
+    text-decoration: underline;
+  }
+  button.link {
+    padding: 0;
+    background: none;
+    font-size: 0.8rem;
+    color: #888;
+  }
+  button.link:hover {
     color: #ccc;
     text-decoration: underline;
   }
