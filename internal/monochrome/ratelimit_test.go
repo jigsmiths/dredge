@@ -35,3 +35,13 @@ func TestARateLimitWithoutRetryAfterGivesNoHint(t *testing.T) {
 		t.Fatalf("err = %v, want a rate limit with no hint", err)
 	}
 }
+
+func TestABadGatewayOnDownloadIsReportedAsUnavailable(t *testing.T) {
+	f := newFake(t)
+	f.track = func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusBadGateway) }
+	_, err := f.client().Download(context.Background(), Track{ID: "1"}, &bytes.Buffer{})
+	var down *Unavailable
+	if !errors.As(err, &down) || down.Status != http.StatusBadGateway {
+		t.Fatalf("err = %v, want Unavailable with status 502", err)
+	}
+}

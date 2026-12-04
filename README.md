@@ -38,7 +38,8 @@ Run `dredge` with no command to see every command and flag.
 | `MUSIC_DIR` | `/music` | library root |
 | `DB_PATH` | per-user config dir | index database; the image sets `/data/dredge.db` |
 | `PORT` | `8080` | `serve` listen port |
-| `WORKERS` | `4` | parallel lookups and downloads |
+| `WORKERS` | `4` | parallel lookups and downloads per job |
+| `JOBS` | `2` | jobs `serve` runs at once |
 | `DREDGE_API_KEY` | unset | when set, `/api` needs it in an `X-Api-Key` header |
 | `DREDGE_SINGLES_DIR` | `Singles` | singles folder under the root; `-` for none |
 | `DREDGE_WANT_INTERVAL` | `24h` | how often `serve` looks for wanted tracks again; `0` for only on request |

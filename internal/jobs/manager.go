@@ -46,6 +46,7 @@ type Deps struct {
 	Soulseek Soulseek         // optional: where wanted tracks the catalogue lacks are looked for next
 	Layout   library.Layout
 	Workers  int
+	Jobs     int
 	Attempts int
 	Backoff  func(n int) time.Duration
 	Poll     time.Duration // how often to look for queued jobs; 5s if zero
@@ -59,19 +60,24 @@ type Lookup interface {
 	Lookup(ctx context.Context, t track.Track) (track.Track, bool, error)
 }
 
-// Manager owns the queue. Jobs run one at a time, each with Workers tracks in
-// parallel, so two playlists never compete for bandwidth.
+// Manager owns the queue.
 type Manager struct {
 	*Store
 	deps    Deps
+	events  eventLog
+	gate    download.Gate
+	scanMu  sync.Mutex
 	wake    chan struct{}
 	recheck chan struct{}
 
 	mu      sync.Mutex
-	current int64
-	stop    context.CancelFunc
-	byUser  bool
-	live    map[int]progress // by track position, for the current job
+	running map[int64]*running
+}
+
+type running struct {
+	stop      context.CancelFunc
+	byUser    bool
+	liveByPos map[int]progress
 }
 
 type progress struct{ done, total int64 }
@@ -80,18 +86,37 @@ type progress struct{ done, total int64 }
 func (m *Manager) Live(id int64, ts []Track) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if m.current != id {
+	r, ok := m.running[id]
+	if !ok {
 		return
 	}
 	for i := range ts {
-		if p, ok := m.live[ts[i].Pos]; ok && ts[i].Status == TrackDownloading {
+		if p, ok := r.liveByPos[ts[i].Pos]; ok && ts[i].Status == TrackDownloading {
 			ts[i].BytesDone, ts[i].BytesTotal = p.done, max(p.total, 0)
 		}
 	}
 }
 
+func (m *Manager) setLive(id int64, pos int, p progress) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if r, ok := m.running[id]; ok {
+		r.liveByPos[pos] = p
+	}
+}
+
+func (m *Manager) scan(ctx context.Context) error {
+	m.scanMu.Lock()
+	defer m.scanMu.Unlock()
+	_, err := m.deps.Library.Scan(ctx, m.deps.Layout)
+	return err
+}
+
 func NewManager(s *Store, d Deps) *Manager {
-	return &Manager{Store: s, deps: d, wake: make(chan struct{}, 1), recheck: make(chan struct{}, 1)}
+	return &Manager{
+		Store: s, deps: d, running: map[int64]*running{},
+		wake: make(chan struct{}, 1), recheck: make(chan struct{}, 1),
+	}
 }
 
 // Want adds a track by name, for one search did not find. Without a length to
@@ -118,7 +143,7 @@ func (m *Manager) Want(ctx context.Context, title string, artists []string) erro
 	return m.AddWanted(ctx, t, "added by name")
 }
 
-// CheckWanted has Run look for every wanted track again, between jobs.
+// CheckWanted has Run look for every wanted track again.
 func (m *Manager) CheckWanted() {
 	select {
 	case m.recheck <- struct{}{}:
@@ -218,9 +243,9 @@ func (m *Manager) Retry(ctx context.Context, id int64) error {
 // Stop cancels a queued job or interrupts the one running.
 func (m *Manager) Stop(ctx context.Context, id int64) error {
 	m.mu.Lock()
-	if m.current == id && m.stop != nil {
-		m.byUser = true
-		m.stop()
+	if r, ok := m.running[id]; ok {
+		r.byUser = true
+		r.stop()
 		m.mu.Unlock()
 		return nil
 	}
@@ -235,9 +260,13 @@ func (m *Manager) poke() {
 	}
 }
 
-// Run works through the queue until ctx ends. A job interrupted by shutdown
-// stays running in the database and is queued again by the next Run.
+// Run works through the queue until ctx ends, and returns once the jobs it
+// started have stopped. A job interrupted by shutdown stays running in the
+// database and is queued again by the next Run.
 func (m *Manager) Run(ctx context.Context) error {
+	if m.deps.Jobs < 1 {
+		return fmt.Errorf("jobs: Deps.Jobs is %d, need at least 1", m.deps.Jobs)
+	}
 	if err := m.Recover(ctx); err != nil {
 		return err
 	}
@@ -254,17 +283,35 @@ func (m *Manager) Run(ctx context.Context) error {
 		sweep = t.C
 		m.checkWanted(ctx, false)
 	}
+	slots := make(chan struct{}, m.deps.Jobs)
+	freeSlotAndWake := func() {
+		<-slots
+		m.poke()
+	}
+	var wg sync.WaitGroup
+	defer wg.Wait()
 	for {
+	claim:
 		for ctx.Err() == nil {
+			select {
+			case slots <- struct{}{}:
+			default:
+				break claim
+			}
 			j, err := m.Claim(ctx)
-			if err != nil {
-				slog.Error("claiming a job", "err", err)
+			if err != nil || j == nil {
+				<-slots
+				if err != nil {
+					slog.Error("claiming a job", "err", err)
+				}
 				break
 			}
-			if j == nil {
-				break
-			}
-			m.work(ctx, *j)
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				defer freeSlotAndWake()
+				m.work(ctx, *j)
+			}()
 		}
 		select {
 		case <-ctx.Done():
@@ -303,7 +350,7 @@ func (m *Manager) checkWanted(ctx context.Context, force bool) {
 	if len(due) == 0 {
 		return
 	}
-	if _, err := d.Library.Scan(ctx, d.Layout); err != nil {
+	if err := m.scan(ctx); err != nil {
 		slog.Error("scanning the library for wanted tracks", "err", err)
 		return
 	}
@@ -345,20 +392,22 @@ func (m *Manager) checkWanted(ctx context.Context, force bool) {
 
 func (m *Manager) work(root context.Context, j Job) {
 	ctx, cancel := context.WithCancel(root)
+	run := &running{stop: cancel, liveByPos: map[int]progress{}}
 	m.mu.Lock()
-	m.current, m.stop, m.byUser, m.live = j.ID, cancel, false, map[int]progress{}
+	m.running[j.ID] = run
 	m.mu.Unlock()
 	defer func() {
 		cancel()
 		m.mu.Lock()
-		m.current, m.stop = 0, nil
+		delete(m.running, j.ID)
 		m.mu.Unlock()
 	}()
 
+	m.noteJob(j.ID, "started", false)
 	err := m.process(ctx, j)
 
 	m.mu.Lock()
-	byUser := m.byUser
+	byUser := run.byUser
 	m.mu.Unlock()
 	// Record the outcome even when the run was cancelled.
 	bg, done := context.WithTimeout(context.Background(), 10*time.Second)
@@ -367,12 +416,16 @@ func (m *Manager) work(root context.Context, j Job) {
 	case root.Err() != nil && !byUser:
 		return // shutting down; the job is queued again on the next start
 	case byUser && err != nil: // a stop that came after the job finished leaves it done
+		m.noteJob(j.ID, "finished: cancelled", false)
 		err = m.SetStatus(bg, j.ID, Cancelled, "")
 	case err != nil:
 		slog.Warn("job failed", "id", j.ID, "url", j.URL, "err", err)
+		m.noteJob(j.ID, "finished: failed: "+err.Error(), true)
 		err = m.SetStatus(bg, j.ID, Failed, err.Error())
 	default:
-		err = m.SetStatus(bg, j.ID, m.finishedStatus(bg, j.ID), "")
+		status := m.finishedStatus(bg, j.ID)
+		m.noteJob(j.ID, "finished: "+string(status), status == Partial)
+		err = m.SetStatus(bg, j.ID, status, "")
 	}
 	if err != nil {
 		slog.Error("recording a job's outcome", "id", j.ID, "err", err)
@@ -397,9 +450,11 @@ func (m *Manager) process(ctx context.Context, j Job) error {
 		return m.soulseek(ctx, j)
 	}
 	d, st := m.deps, m.Store
-	if _, err := d.Library.Scan(ctx, d.Layout); err != nil {
+	began := time.Now()
+	if err := m.scan(ctx); err != nil {
 		return fmt.Errorf("scanning the library: %w", err)
 	}
+	m.noteJob(j.ID, fmt.Sprintf("scanned the library in %s", time.Since(began).Round(time.Millisecond)), false)
 
 	var (
 		items []resolve.Item
@@ -438,6 +493,8 @@ func (m *Manager) process(ctx context.Context, j Job) error {
 		if err := st.SetCollection(ctx, j.ID, string(col.Kind), col.Name); err != nil {
 			return err
 		}
+		m.noteJob(j.ID, fmt.Sprintf("fetched %q, %d tracks, looking each up", col.Name, len(col.Tracks)), false)
+		began = time.Now()
 		if err := st.ReplaceTracks(ctx, j.ID, nil); err != nil {
 			return err
 		}
@@ -457,9 +514,14 @@ func (m *Manager) process(ctx context.Context, j Job) error {
 	}
 
 	rows := make([]Track, len(items))
+	need := 0
 	for i, it := range items {
 		rows[i] = m.row(it)
+		if it.Status == resolve.Need {
+			need++
+		}
 	}
+	m.noteJob(j.ID, fmt.Sprintf("looked up %d tracks in %s, %d to download", len(items), time.Since(began).Round(time.Millisecond), need), false)
 	if err := st.ReplaceTracks(ctx, j.ID, rows); err != nil {
 		return err
 	}
@@ -475,13 +537,12 @@ func (m *Manager) process(ctx context.Context, j Job) error {
 			slog.Error("recording a track", "job", j.ID, "pos", pos, "err", err)
 		}
 	}
-	results := download.Run(ctx, items, d.Source, d.Library, download.Options{
+	results := m.gate.Run(ctx, items, d.Source, d.Library, download.Options{
 		Layout: d.Layout, Kind: kind, Workers: d.Workers, Attempts: d.Attempts, Backoff: d.Backoff,
 		Started: func(it resolve.Item) { set(it.Pos, TrackDownloading, "", 0, "") },
+		Event:   func(e download.Event) { m.noteTrack(j.ID, e.Item.Track.Title, e.Msg, e.Problem) },
 		Bytes: func(it resolve.Item, done, total int64) {
-			m.mu.Lock()
-			m.live[it.Pos] = progress{done, total}
-			m.mu.Unlock()
+			m.setLive(j.ID, it.Pos, progress{done, total})
 		},
 		Progress: func(r download.Result) {
 			if r.Item.Status != resolve.Need {

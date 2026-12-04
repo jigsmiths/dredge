@@ -10,6 +10,7 @@ export type Job = {
   finished_at?: string;
   total: number;
   counts: Record<string, number>;
+  activity?: { downloading: Track[]; recent: LogEvent[] };
 };
 
 export type Track = {
@@ -26,7 +27,9 @@ export type Track = {
   bytes_total?: number;
 };
 
-export type JobDetail = Job & { tracks: Track[] };
+export type LogEvent = { seq: number; at: string; title?: string; msg: string; problem?: boolean };
+
+export type JobDetail = Job & { tracks: Track[]; events: LogEvent[] };
 
 export type Wanted = {
   id: number;
@@ -107,7 +110,7 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
 
 export const api = {
   list: () => call<Job[]>("GET", "/jobs"),
-  get: (id: number) => call<JobDetail>("GET", `/jobs/${id}`),
+  get: (id: number, since = 0) => call<JobDetail>("GET", `/jobs/${id}?since=${since}`),
   submit: (url: string) => call<Job>("POST", "/jobs", { url }),
   search: (q: string) => call<Hit[]>("GET", `/search?q=${encodeURIComponent(q)}`),
   submitTrack: (h: Hit) =>

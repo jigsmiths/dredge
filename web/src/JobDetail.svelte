@@ -1,18 +1,32 @@
 <script lang="ts">
-  import { api, active, size, type JobDetail, type Track } from "./api";
+  import { untrack } from "svelte";
+  import { api, active, size, type JobDetail, type LogEvent, type Track } from "./api";
   import { confirm } from "@ui-sdk/svelte/alert-dialog";
   import { Button } from "@ui-sdk/svelte/button";
   import { Progress, ProgressIndicator, ProgressTrack, ProgressValue } from "@ui-sdk/svelte/progress";
+  import {
+    ScrollArea,
+    ScrollAreaContent,
+    ScrollAreaScrollbar,
+    ScrollAreaThumb,
+    ScrollAreaViewport,
+  } from "@ui-sdk/svelte/scroll-area";
   import Loading from "./Loading.svelte";
 
   let { id }: { id: number } = $props();
 
   let job = $state<JobDetail | null>(null);
   let error = $state("");
+  let log = $state<LogEvent[]>([]);
 
   async function load() {
+    const asked = id;
     try {
-      job = await api.get(id);
+      const last = log.length ? log[log.length - 1].seq : 0;
+      const next = await api.get(asked, last);
+      if (asked !== id) return;
+      log = [...log, ...next.events];
+      job = next;
       error = "";
     } catch (e) {
       error = (e as Error).message;
@@ -20,7 +34,12 @@
   }
 
   $effect(() => {
-    load();
+    id;
+    untrack(() => {
+      log = [];
+      job = null;
+      load();
+    });
     const t = setInterval(load, 2000);
     return () => clearInterval(t);
   });
@@ -60,6 +79,17 @@
     }
   }
 
+  const at = (iso: string) => new Date(iso).toLocaleTimeString([], { hour12: false });
+  const when = (iso: string) => new Date(iso).toLocaleString();
+  const elapsed = (j: JobDetail) => {
+    const end = j.finished_at ? new Date(j.finished_at).getTime() : Date.now();
+    const s = Math.max(0, Math.round((end - new Date(j.started_at!).getTime()) / 1000));
+    return s < 60 ? `${s}s` : `${Math.floor(s / 60)}m ${s % 60}s`;
+  };
+  const latest = (t: Track) => {
+    for (let i = log.length - 1; i >= 0; i--) if (log[i].title === t.title) return log[i];
+  };
+
   const by = (ts: Track[], ...st: string[]) => ts.filter((t) => st.includes(t.status));
   const who = (t: Track) => t.artists.join(", ");
   const why: Record<string, string> = {
@@ -78,6 +108,12 @@
   <p class="muted">
     {job.kind} · <span class="chip {job.status}">{job.status}</span>
     {#if job.total}· {job.total} tracks{/if}
+  </p>
+  <p class="muted">
+    queued {when(job.created_at)}
+    {#if job.started_at}· started {when(job.started_at)}{/if}
+    {#if job.finished_at}· finished {when(job.finished_at)}{/if}
+    {#if job.started_at}· {job.finished_at ? "took" : "running for"} {elapsed(job)}{/if}
   </p>
   {#if job.error}<p class="error">{job.error}</p>{/if}
 
@@ -107,7 +143,7 @@
   {#if now.length}
     <h2>Downloading ({now.length})</h2>
     {#each now as t (t.pos)}
-      <div class="t">
+      <div class="t" data-track>
         <span>{t.title}</span>
         <span class="muted">{who(t)}</span>
         <span class="bar">
@@ -123,6 +159,9 @@
             </Progress>
           {:else if t.bytes_done}
             <span class="muted">{size(t.bytes_done)}</span>
+          {:else if latest(t)}
+            {@const e = latest(t)!}
+            <span class:error={e.problem} class:muted={!e.problem} title={e.msg}>{e.msg}</span>
           {/if}
         </span>
       </div>
@@ -142,7 +181,7 @@
       <div class="t">
         <span>{t.title}</span>
         <span class="muted">{who(t)}</span>
-        <span class="error">{why[t.status]}{t.reason ? `: ${t.reason}` : ""}</span>
+        <span class="error" title={t.reason}>{why[t.status]}{t.reason ? `: ${t.reason}` : ""}</span>
       </div>
     {/each}
   {/if}
@@ -154,10 +193,33 @@
         <span>{t.title}</span>
         <span class="muted">{who(t)}</span>
         <span class="muted">
-          {t.status === "done" ? `downloaded, ${size(t.bytes)}` : t.status === "have" ? "already had" : "repeat"}
+          {#if t.status === "done"}{t.bytes ? `downloaded, ${size(t.bytes)}` : "already in the library"}{:else}{t.status === "have" ? "already had" : "repeat"}{/if}
         </span>
       </div>
     {/each}
+  {/if}
+  <h2>Log ({log.length})</h2>
+  {#if log.length}
+    <ScrollArea class="log">
+      <ScrollAreaViewport role="region" aria-label="Job log">
+        <ScrollAreaContent>
+          <ol>
+            {#each [...log].reverse() as e (e.seq)}
+              <li class:error={e.problem}>
+                <span class="muted">{at(e.at)}</span>
+                {#if e.title}<strong>{e.title}</strong>{/if}
+                {e.msg}
+              </li>
+            {/each}
+          </ol>
+        </ScrollAreaContent>
+      </ScrollAreaViewport>
+      <ScrollAreaScrollbar>
+        <ScrollAreaThumb />
+      </ScrollAreaScrollbar>
+    </ScrollArea>
+  {:else}
+    <p class="muted">Nothing logged yet. The log is kept in memory and clears when dredge restarts.</p>
   {/if}
 {:else if error}
   <p class="error">{error}</p>
@@ -210,5 +272,24 @@
   }
   .bar :global([data-slot="progress-track"]) {
     flex: 1;
+  }
+  :global(.log) {
+    height: 24rem;
+    border: 1px solid var(--ui-border);
+    border-radius: var(--ui-radius);
+  }
+  :global(.log [data-slot="scroll-area-viewport"]) {
+    width: 100%;
+    height: 100%;
+  }
+  ol {
+    list-style: none;
+    margin: 0;
+    padding: 0.4rem 0.6rem;
+    font-family: ui-monospace, monospace;
+    font-size: 0.82rem;
+  }
+  li {
+    padding: 0.1rem 0;
   }
 </style>

@@ -210,13 +210,32 @@ func (a *api) list(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, js)
+	type listed struct {
+		jobs.Job
+		Activity jobs.Activity `json:"activity"`
+	}
+	out := make([]listed, len(js))
+	for i, j := range js {
+		out[i] = listed{j, jobs.Activity{Downloading: []jobs.Track{}, Recent: []jobs.Event{}}}
+		if j.Status == jobs.Resolving || j.Status == jobs.Running {
+			out[i].Activity = a.Jobs.Activity(r.Context(), j.ID)
+		}
+	}
+	writeJSON(w, http.StatusOK, out)
 }
 
 func (a *api) get(w http.ResponseWriter, r *http.Request) {
 	id, ok := jobID(w, r)
 	if !ok {
 		return
+	}
+	since := 0
+	if s := r.URL.Query().Get("since"); s != "" {
+		var err error
+		if since, err = strconv.Atoi(s); err != nil {
+			writeError(w, http.StatusBadRequest, "since must be a number")
+			return
+		}
 	}
 	j, err := a.Jobs.Get(r.Context(), id)
 	if err != nil {
@@ -229,10 +248,15 @@ func (a *api) get(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	a.Jobs.Live(id, ts)
+	events := a.Jobs.Events(id, since)
+	if events == nil {
+		events = []jobs.Event{}
+	}
 	writeJSON(w, http.StatusOK, struct {
 		jobs.Job
 		Tracks []jobs.Track `json:"tracks"`
-	}{j, ts})
+		Events []jobs.Event `json:"events"`
+	}{j, ts, events})
 }
 
 func (a *api) retry(w http.ResponseWriter, r *http.Request) {

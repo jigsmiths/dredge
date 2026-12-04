@@ -9,6 +9,7 @@ import (
 
 const (
 	defaultWorkers   = 4
+	defaultJobs      = 2
 	defaultWantEvery = 24 * time.Hour
 )
 
@@ -18,6 +19,7 @@ type Config struct {
 	MusicDir   string        // MUSIC_DIR, the library root
 	SinglesDir string        // DREDGE_SINGLES_DIR, relative to MusicDir; "-" files singles straight under it
 	Workers    int           // WORKERS
+	Jobs       int           // JOBS, how many queued jobs dredge serve runs at once
 	APIKey     string        // DREDGE_API_KEY; when set, /api needs it in X-Api-Key
 	WantEvery  time.Duration // DREDGE_WANT_INTERVAL; how often wanted tracks are looked for again, 0 for never
 
@@ -39,6 +41,7 @@ func Load() *Config {
 		MusicDir:   getEnv("MUSIC_DIR", "/music"),
 		SinglesDir: getEnv("DREDGE_SINGLES_DIR", "Singles"),
 		Workers:    defaultWorkers,
+		Jobs:       defaultJobs,
 		APIKey:     os.Getenv("DREDGE_API_KEY"),
 		WantEvery:  defaultWantEvery,
 
@@ -59,6 +62,9 @@ func Load() *Config {
 	c.SinglesDir = SinglesDir(c.SinglesDir)
 	if n, err := strconv.Atoi(os.Getenv("WORKERS")); err == nil && n > 0 {
 		c.Workers = n
+	}
+	if n, err := strconv.Atoi(os.Getenv("JOBS")); err == nil && n > 0 {
+		c.Jobs = n
 	}
 	return c
 }

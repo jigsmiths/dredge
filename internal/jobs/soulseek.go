@@ -126,9 +126,7 @@ func (m *Manager) soulseek(ctx context.Context, j Job) error {
 
 	set(TrackDownloading, "", 0, "")
 	src, err := d.Soulseek.Fetch(ctx, t, func(got, total int64) {
-		m.mu.Lock()
-		m.live[0] = progress{got, total}
-		m.mu.Unlock()
+		m.setLive(j.ID, 0, progress{got, total})
 	})
 	switch {
 	case ctx.Err() != nil:

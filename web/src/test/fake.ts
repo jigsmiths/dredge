@@ -33,6 +33,7 @@ export const doneJob: JobDetail = {
   total: 1,
   counts: { done: 1 },
   tracks: [{ pos: 1, title: "Song", artists: ["Artist"], status: "done", bytes: 1 << 20 }],
+  events: [],
 };
 
 export const recConfig = (): RecConfig => ({

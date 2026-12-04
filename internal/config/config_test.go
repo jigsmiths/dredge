@@ -61,6 +61,23 @@ func TestBadWorkerCountsFallBack(t *testing.T) {
 	}
 }
 
+func TestJobsComeFromTheEnvironmentWithADefaultOfTwo(t *testing.T) {
+	t.Setenv("JOBS", "")
+	if c := Load(); c.Jobs != 2 {
+		t.Errorf("default jobs = %d, want 2", c.Jobs)
+	}
+	t.Setenv("JOBS", "3")
+	if c := Load(); c.Jobs != 3 {
+		t.Errorf("JOBS=3 gave %d", c.Jobs)
+	}
+	for _, v := range []string{"0", "-1", "lots"} {
+		t.Setenv("JOBS", v)
+		if c := Load(); c.Jobs != 2 {
+			t.Errorf("JOBS=%q gave %d, want the default 2", v, c.Jobs)
+		}
+	}
+}
+
 func TestSoulseekNeedsAllThreeSettings(t *testing.T) {
 	for _, c := range []struct {
 		url, key, dir string
