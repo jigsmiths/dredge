@@ -421,7 +421,7 @@ func (w *world) boot() {
 	w.jobs = jobs.NewManager(jobs.NewStore(w.conn), jobs.Deps{
 		Spotify: w.spot, ListenBrainz: w.lb, Search: w.cat, Source: w.cat, Soulseek: w.slsk,
 		Library: library.NewIndex(w.conn), Layout: layout,
-		Workers: 2, Attempts: 1, Poll: 10 * time.Millisecond,
+		Workers: 2, Jobs: 1, Attempts: 1, Poll: 10 * time.Millisecond,
 	})
 	w.recs = recs.New(recs.Options{
 		DB: w.conn, Jobs: w.jobs, Login: w.nd.login, ListenBrainz: w.lb, Secret: "scenario-secret", NoAPIKey: w.key == "", Layout: layout,

@@ -43,7 +43,9 @@ With `DREDGE_API_KEY` set, send `X-Api-Key` on `/api` calls. `/health` and the w
 | `DELETE /api/recs/users/{id}` | forget a user; their Navidrome playlist is left alone |
 | `GET /health` | liveness |
 
-`dredge serve` works through jobs one at a time, with `WORKERS` tracks in parallel. It keeps progress in the database, so a restart picks up where it stopped.
+`dredge serve` runs up to `JOBS` jobs at once, each with `WORKERS` tracks in parallel. A rate limit from Monochrome pauses all of them. It keeps progress in the database, so a restart picks up where it stopped.
+
+`GET /api/jobs/{id}` includes the job's log as `events`; pass `?since=<seq>` for only the newer lines. The log is kept in memory, so a restart clears it. `GET /api/jobs` gives each running job an `activity` with its tracks downloading and latest log lines.
 
 Job statuses are `queued`, `resolving`, `running`, `done`, `partial`, `failed` and `cancelled`. A `partial` job finished, but a track failed, so retry it. A `failed` job could not fetch its link. Track statuses are `pending`, `downloading`, `done`, `have`, `duplicate`, `not_stocked`, `lossy_only`, `no_match`, `ambiguous` and `failed`. `lossy_only` means Monochrome only has the track as AAC. A `done` job can still hold tracks that were not fetched, such as `no_match`. The counts say how many.
 

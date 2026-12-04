@@ -66,6 +66,18 @@ func TestSubmitThenFetchAJob(t *testing.T) {
 	}
 }
 
+func TestAJobCarriesItsLogAndAnOldSeqIsAccepted(t *testing.T) {
+	h := newServer(t, "")
+	call(t, h, "POST", "/api/jobs", `{"url":"`+plink+`"}`)
+	_, got, raw := call(t, h, "GET", "/api/jobs/1?since=3", "")
+	if events, ok := got["events"].([]any); !ok || len(events) != 0 {
+		t.Errorf("events = %v in %s, want an empty list", got["events"], raw)
+	}
+	if code, _, _ := call(t, h, "GET", "/api/jobs/1?since=x", ""); code != http.StatusBadRequest {
+		t.Errorf("a bad since: %d, want 400", code)
+	}
+}
+
 func TestSubmitAListenBrainzPlaylist(t *testing.T) {
 	h := newServer(t, "")
 	const link = "https://listenbrainz.org/playlist/8c0f982c-099b-449f-8f50-bee0291b1041"
@@ -84,6 +96,9 @@ func TestListJobs(t *testing.T) {
 	code, _, raw := call(t, h, "GET", "/api/jobs", "")
 	if code != http.StatusOK || !strings.HasPrefix(raw, "[") || !strings.Contains(raw, `"queued"`) {
 		t.Errorf("list: %d %s", code, raw)
+	}
+	if !strings.Contains(raw, `"activity":{"downloading":[],"recent":[]}`) {
+		t.Errorf("a queued job's activity is missing or not empty: %s", raw)
 	}
 	_, _, raw = call(t, h, "GET", "/api/jobs?status=done", "")
 	if strings.TrimSpace(raw) != "[]" {

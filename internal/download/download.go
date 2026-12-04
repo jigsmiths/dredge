@@ -80,6 +80,13 @@ type Options struct {
 	Progress func(Result)                             // called once per item, one at a time
 	Started  func(resolve.Item)                       // called when a Need item begins, one at a time with Progress
 	Bytes    func(it resolve.Item, done, total int64) // bytes received so far; total is -1 if unknown. Called from several goroutines
+	Event    func(Event)                              // one line per step of a Need item, one at a time
+}
+
+type Event struct {
+	Item    resolve.Item
+	Msg     string
+	Problem bool
 }
 
 func (o Options) attempts() int {
@@ -112,6 +119,13 @@ func (o Options) rateWait(rateLimits int, retryAfter time.Duration) time.Duratio
 	return min(max(d, retryAfter), maxRateWait)
 }
 
+const (
+	maxGatewayRetries      = 5
+	gatewayBackoffMultiple = 3
+)
+
+func (o Options) gatewayWait(n int) time.Duration { return gatewayBackoffMultiple * o.backoff(n) }
+
 type sharedCooldown struct {
 	mu    sync.Mutex
 	until time.Time
@@ -139,11 +153,22 @@ func (c *sharedCooldown) wait(ctx context.Context) error {
 	}
 }
 
+// Gate is what runs into one library from one catalogue share: placing a file
+// and a rate limit's pause. The zero value is ready to use.
+type Gate struct {
+	place sync.Mutex
+	cool  sharedCooldown
+}
+
 // Run downloads the Need items with at most Workers at once and returns a
 // result per item, in order. One item failing never affects the others.
 func Run(ctx context.Context, items []resolve.Item, src Source, rec Recorder, opt Options) []Result {
-	var place, progress sync.Mutex
-	cool := &sharedCooldown{}
+	return new(Gate).Run(ctx, items, src, rec, opt)
+}
+
+// Run is the package Run for runs that may overlap with others on g.
+func (g *Gate) Run(ctx context.Context, items []resolve.Item, src Source, rec Recorder, opt Options) []Result {
+	var progress sync.Mutex
 	report := func(r Result) {
 		if opt.Progress != nil {
 			progress.Lock()
@@ -152,6 +177,13 @@ func Run(ctx context.Context, items []resolve.Item, src Source, rec Recorder, op
 		}
 	}
 	res := pool.Map(ctx, opt.Workers, items, func(ctx context.Context, it resolve.Item) (Result, error) {
+		note := func(msg string, problem bool) {
+			if opt.Event != nil && it.Status == resolve.Need {
+				progress.Lock()
+				defer progress.Unlock()
+				opt.Event(Event{Item: it, Msg: msg, Problem: problem})
+			}
+		}
 		if it.Status == resolve.Need {
 			slog.Info("track started", "title", it.Track.Title, "artist", firstArtist(it.Track))
 			if opt.Started != nil {
@@ -159,10 +191,15 @@ func Run(ctx context.Context, items []resolve.Item, src Source, rec Recorder, op
 				opt.Started(it)
 				progress.Unlock()
 			}
+			note("started", false)
 		}
 		began := time.Now()
-		r := one(ctx, it, src, rec, opt, &place, cool)
-		logResult(r, time.Since(began))
+		r := one(ctx, it, src, rec, opt, &g.place, &g.cool, note)
+		took := time.Since(began)
+		logResult(r, took)
+		if msg, problem := outcomeMsg(r, took); msg != "" {
+			note(msg, problem)
+		}
 		report(r)
 		return r, nil
 	})
@@ -176,6 +213,22 @@ func Run(ctx context.Context, items []resolve.Item, src Source, rec Recorder, op
 		}
 	}
 	return out
+}
+
+func outcomeMsg(r Result, took time.Duration) (msg string, problem bool) {
+	switch {
+	case r.Err != nil:
+		return "failed: " + r.Err.Error(), true
+	case r.Outcome == Downloaded:
+		return fmt.Sprintf("downloaded, %.1f MB in %s", float64(r.Bytes)/1e6, took.Round(100*time.Millisecond)), false
+	case r.Outcome == Exists:
+		return "already in the library", false
+	case r.Outcome == NotStocked:
+		return "not stocked by the catalogue", true
+	case r.Outcome == LossyOnly:
+		return "the catalogue only has it as AAC", true
+	}
+	return "", false
 }
 
 func firstArtist(t track.Track) string {
@@ -207,7 +260,7 @@ func logResult(r Result, took time.Duration) {
 	slog.Log(context.Background(), level, "track finished", args...)
 }
 
-func one(ctx context.Context, it resolve.Item, src Source, rec Recorder, opt Options, place *sync.Mutex, cool *sharedCooldown) Result {
+func one(ctx context.Context, it resolve.Item, src Source, rec Recorder, opt Options, place *sync.Mutex, cool *sharedCooldown, note func(string, bool)) Result {
 	if it.Status != resolve.Need {
 		return Result{Item: it, Outcome: Skipped, Path: it.Path}
 	}
@@ -248,7 +301,7 @@ func one(ctx context.Context, it resolve.Item, src Source, rec Recorder, opt Opt
 	if wantMS == 0 {
 		wantMS = mono.DurationMS
 	}
-	tmp, err := fetch(fctx, src, mono, filepath.Dir(dst), tagsFor(it, cover), wantMS, opt, cool)
+	tmp, err := fetch(fctx, src, mono, filepath.Dir(dst), tagsFor(it, cover), wantMS, opt, cool, note)
 	if errors.Is(err, monochrome.ErrLossyOnly) {
 		return Result{Item: it, Outcome: LossyOnly}
 	}
@@ -292,9 +345,9 @@ func one(ctx context.Context, it resolve.Item, src Source, rec Recorder, opt Opt
 // fetch downloads into a temp file in dir and returns its path. A transient
 // failure, such as the stream errors a long download can hit, is retried from
 // the start with a growing wait; a cancelled run is not.
-func fetch(ctx context.Context, src Source, mono monochrome.Track, dir string, tags flacmeta.Tags, wantMS int, opt Options, cool *sharedCooldown) (string, error) {
+func fetch(ctx context.Context, src Source, mono monochrome.Track, dir string, tags flacmeta.Tags, wantMS int, opt Options, cool *sharedCooldown, note func(string, bool)) (string, error) {
 	var err error
-	limited := 0
+	limited, gateways := 0, 0
 	for n := 1; n <= opt.attempts(); {
 		if serr := cool.wait(ctx); serr != nil {
 			return "", serr
@@ -311,10 +364,23 @@ func fetch(ctx context.Context, src Source, mono monochrome.Track, dir string, t
 			limited++
 			d := opt.rateWait(limited, rl.RetryAfter)
 			slog.Warn("rate limited, downloads pause", "track", mono.ID, "for", d)
+			note(fmt.Sprintf("rate limited, waiting %s", d), true)
 			cool.extend(d)
 			continue
 		}
+		var down *monochrome.Unavailable
+		if errors.As(err, &down) && gateways < maxGatewayRetries {
+			gateways++
+			d := opt.gatewayWait(gateways)
+			slog.Warn("catalogue unavailable, retrying", "track", mono.ID, "status", down.Status, "in", d)
+			note(fmt.Sprintf("catalogue unavailable (HTTP %d), retrying in %s", down.Status, d), true)
+			if serr := wait(ctx, d); serr != nil {
+				return "", serr
+			}
+			continue
+		}
 		slog.Warn("download attempt failed", "track", mono.ID, "attempt", n, "err", err)
+		note(fmt.Sprintf("attempt %d of %d failed: %v", n, opt.attempts(), err), true)
 		if n++; n <= opt.attempts() {
 			if serr := wait(ctx, opt.backoff(n-1)); serr != nil {
 				return "", serr

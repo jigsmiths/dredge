@@ -491,10 +491,17 @@ func (c *Client) open(ctx context.Context, u string, from int64) (*http.Response
 		if resp.StatusCode == http.StatusTooManyRequests {
 			return nil, &RateLimited{RetryAfter: retryAfter(resp)}
 		}
+		if httpretry.Transient(resp.StatusCode) {
+			return nil, &Unavailable{Status: resp.StatusCode}
+		}
 		return nil, fmt.Errorf("monochrome: download: HTTP %d", resp.StatusCode)
 	}
 	return resp, nil
 }
+
+type Unavailable struct{ Status int }
+
+func (u *Unavailable) Error() string { return fmt.Sprintf("monochrome: download: HTTP %d", u.Status) }
 
 type RateLimited struct{ RetryAfter time.Duration }
 

@@ -59,7 +59,7 @@ func serve(ctx context.Context, e *env) error {
 	deps := jobs.Deps{
 		Spotify: d.spotify, ListenBrainz: d.listenbrainz, Search: d.search, Source: d.source, Library: d.index, Details: d.details,
 		Lookup: deezer.New("", nil),
-		Layout: layout, Workers: cfg.Workers, WantEvery: cfg.WantEvery,
+		Layout: layout, Workers: cfg.Workers, Jobs: cfg.Jobs, WantEvery: cfg.WantEvery,
 	}
 	switch on, partly := cfg.Soulseek(); {
 	case on:
