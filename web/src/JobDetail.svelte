@@ -1,5 +1,9 @@
 <script lang="ts">
   import { api, active, size, type JobDetail, type Track } from "./api";
+  import { confirm } from "@ui-sdk/svelte/alert-dialog";
+  import { Button } from "@ui-sdk/svelte/button";
+  import { Progress, ProgressIndicator, ProgressTrack, ProgressValue } from "@ui-sdk/svelte/progress";
+  import Loading from "./Loading.svelte";
 
   let { id }: { id: number } = $props();
 
@@ -31,6 +35,12 @@
   }
 
   async function remove() {
+    const yes = await confirm({
+      title: "Remove this job from history?",
+      description: "Downloaded files stay in the library.",
+      confirmLabel: "Remove",
+    });
+    if (!yes) return;
     try {
       await api.remove(id);
       location.hash = "#/";
@@ -50,8 +60,6 @@
     }
   }
 
-  const pct = (t: Track) => (t.bytes_total ? Math.min(100, Math.round(((t.bytes_done ?? 0) / t.bytes_total) * 100)) : 0);
-
   const by = (ts: Track[], ...st: string[]) => ts.filter((t) => st.includes(t.status));
   const who = (t: Track) => t.artists.join(", ");
   const why: Record<string, string> = {
@@ -63,7 +71,7 @@
   };
 </script>
 
-<p><a href="#/">&larr; All jobs</a></p>
+<p class="back"><a href="#/">&larr; All jobs</a></p>
 
 {#if job}
   <h1>{job.name || job.url}</h1>
@@ -74,14 +82,16 @@
   {#if job.error}<p class="error">{job.error}</p>{/if}
 
   <div class="actions">
-    {#if job.url.startsWith("http")}
-      <button class="quiet" onclick={copyLink}>{copied ? "Copied" : "Copy link"}</button>
-    {/if}
     {#if active(job)}
-      <button onclick={() => act(api.cancel)}>Cancel</button>
+      <Button onclick={() => act(api.cancel)}>Cancel</Button>
     {:else}
-      <button onclick={() => act(api.retry)}>Retry</button>
-      <button class="quiet" onclick={remove}>Remove from history</button>
+      <Button data-variant="solid" onclick={() => act(api.retry)}>Retry</Button>
+    {/if}
+    {#if job.url.startsWith("http")}
+      <Button onclick={copyLink}>{copied ? "Copied" : "Copy link"}</Button>
+    {/if}
+    {#if !active(job)}
+      <Button data-variant="destructive" onclick={remove}>Remove from history</Button>
     {/if}
   </div>
 
@@ -91,7 +101,7 @@
   {@const ok = by(job.tracks, "done", "have", "duplicate")}
 
   {#if job.status === "resolving"}
-    <p class="muted">Looking up the tracks and checking the library...</p>
+    <Loading label="Looking up the tracks and checking the library" />
   {/if}
 
   {#if now.length}
@@ -102,8 +112,15 @@
         <span class="muted">{who(t)}</span>
         <span class="bar">
           {#if t.bytes_total}
-            <progress max={t.bytes_total} value={t.bytes_done ?? 0}></progress>
-            <span class="muted">{pct(t)}%</span>
+            <Progress
+              value={t.bytes_done ?? 0}
+              max={t.bytes_total}
+              format={{ style: "percent" }}
+              aria-label={`Downloading ${t.title}`}
+            >
+              <ProgressTrack><ProgressIndicator /></ProgressTrack>
+              <ProgressValue class="muted" />
+            </Progress>
           {:else if t.bytes_done}
             <span class="muted">{size(t.bytes_done)}</span>
           {/if}
@@ -125,7 +142,7 @@
       <div class="t">
         <span>{t.title}</span>
         <span class="muted">{who(t)}</span>
-        <span class="bad">{why[t.status]}{t.reason ? `: ${t.reason}` : ""}</span>
+        <span class="error">{why[t.status]}{t.reason ? `: ${t.reason}` : ""}</span>
       </div>
     {/each}
   {/if}
@@ -145,67 +162,53 @@
 {:else if error}
   <p class="error">{error}</p>
 {:else}
-  <p class="muted">Loading...</p>
+  <Loading label="Loading job" />
 {/if}
 
 <style>
-  a {
-    color: #7bc;
+  .back {
+    margin-top: 1.2rem;
   }
   h1 {
     margin-top: 0.5rem;
-  }
-  h2 {
-    font-size: 0.85rem;
-    text-transform: uppercase;
-    letter-spacing: 0.06em;
-    color: #9a9a9a;
-    margin: 1.6rem 0 0.4rem;
+    font-size: 1.5rem;
   }
   .actions {
-    display: flex;
-    gap: 0.5rem;
     margin: 1rem 0;
-  }
-  button {
-    padding: 0.45rem 0.9rem;
-    background: #3a7;
-    color: #fff;
-    border: 0;
-    border-radius: 6px;
-    cursor: pointer;
-  }
-  button.quiet {
-    background: #333;
   }
   .t {
     display: grid;
     grid-template-columns: 2fr 1.5fr 1.5fr;
     gap: 0.6rem;
-    padding: 0.35rem 0;
-    border-bottom: 1px solid #222;
+    align-items: center;
+    padding: 0.4rem 0;
+    border-bottom: 1px solid var(--ui-border);
     font-size: 0.92rem;
   }
-  .t span {
+  .t > span {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
-  .t .bar {
+  @media (max-width: 600px) {
+    .t {
+      grid-template-columns: 1fr 1fr;
+      gap: 0.1rem 0.6rem;
+    }
+    .t > span {
+      white-space: normal;
+      overflow-wrap: anywhere;
+    }
+    .t > span:first-child {
+      grid-column: 1 / -1;
+    }
+  }
+  .bar :global([data-slot="progress"]) {
     display: flex;
     align-items: center;
     gap: 0.5rem;
   }
-  .bar progress {
+  .bar :global([data-slot="progress-track"]) {
     flex: 1;
-    min-width: 0;
-    height: 6px;
-  }
-  .muted {
-    color: #9a9a9a;
-  }
-  .bad,
-  .error {
-    color: #cf6679;
   }
 </style>
