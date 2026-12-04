@@ -4,7 +4,7 @@
   import { Field, FieldDescription, FieldLabel } from "@ui-sdk/svelte/field";
   import { PasswordInput, PasswordInputControl, PasswordInputToggle } from "@ui-sdk/svelte/password-input";
 
-  let { onsave }: { onsave: () => void } = $props();
+  let { rejected = false, onsave }: { rejected?: boolean; onsave: () => void } = $props();
 
   let key = $state("");
 
@@ -25,5 +25,6 @@
     </PasswordInput>
     <FieldDescription>Set with DREDGE_API_KEY on the server. It is kept in this browser.</FieldDescription>
   </Field>
+  {#if rejected}<p class="error">That key was not accepted.</p>{/if}
   <div class="actions"><Button type="submit" data-variant="solid">Save</Button></div>
 </form>

@@ -1,6 +1,7 @@
 import { render, screen, waitFor, within } from "@testing-library/svelte";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, test, vi } from "vitest";
+import { Unauthorized } from "./api";
 import App from "./App.svelte";
 import { fakeApi, reset } from "./test/fake";
 
@@ -17,7 +18,7 @@ beforeEach(() => {
 async function search(text: string) {
   const user = userEvent.setup();
   render(App);
-  await user.type(screen.getByRole("textbox", { name: "Song or link" }), text);
+  await user.type(await screen.findByRole("textbox", { name: "Song or link" }), text);
   await user.click(screen.getByRole("button", { name: "Search" }));
   return user;
 }
@@ -86,12 +87,63 @@ test("the Recommendations tab moves to its page", async () => {
   const user = userEvent.setup();
   render(App);
 
-  const tab = screen.getByRole("tab", { name: "Recommendations" });
+  const tab = await screen.findByRole("tab", { name: "Recommendations" });
   expect(screen.getByRole("tab", { name: "Downloads" }).getAttribute("aria-selected")).toBe("true");
   await user.click(tab);
   expect(location.hash).toBe("#/recs");
   expect(await screen.findByRole("heading", { name: "Users" })).toBeTruthy();
   expect(tab.getAttribute("aria-selected")).toBe("true");
+});
+
+describe("API key", () => {
+  const refuse = () => fakeApi.list.mockRejectedValue(new Unauthorized("API key needed"));
+
+  beforeEach(() => localStorage.clear());
+
+  test("when the server refuses, only the key form is shown", async () => {
+    refuse();
+    render(App);
+
+    expect(await screen.findByLabelText("API key")).toBeTruthy();
+    expect(screen.queryByRole("textbox", { name: "Song or link" })).toBeNull();
+    expect(screen.queryByRole("tab")).toBeNull();
+  });
+
+  test("nothing is shown until the first request answers", async () => {
+    fakeApi.list.mockReturnValue(new Promise(() => {}));
+    render(App);
+
+    expect(screen.queryByLabelText("API key")).toBeNull();
+    expect(screen.queryByRole("textbox", { name: "Song or link" })).toBeNull();
+  });
+
+  test("a saved key that is refused says so", async () => {
+    localStorage.setItem("dredge-api-key", "old");
+    refuse();
+    render(App);
+
+    expect(await screen.findByText("That key was not accepted.")).toBeTruthy();
+  });
+
+  test("a missing key is not called wrong", async () => {
+    refuse();
+    render(App);
+
+    await screen.findByLabelText("API key");
+    expect(screen.queryByText("That key was not accepted.")).toBeNull();
+  });
+
+  test("Change key opens the form, and saving goes back to the app", async () => {
+    const user = userEvent.setup();
+    render(App);
+
+    await user.click(await screen.findByRole("button", { name: "Change key" }));
+    await user.type(screen.getByLabelText("API key"), " new ");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+
+    expect(localStorage.getItem("dredge-api-key")).toBe("new");
+    expect(await screen.findByRole("textbox", { name: "Song or link" })).toBeTruthy();
+  });
 });
 
 describe("removing a job from history", () => {

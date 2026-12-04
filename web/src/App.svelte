@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { api, Unauthorized, active, type Job, type Wanted } from "./api";
+  import { api, apiKey, Unauthorized, active, type Job, type Wanted } from "./api";
+  import { Button } from "@ui-sdk/svelte/button";
   import { OverlayHost } from "@ui-sdk/svelte/overlays";
   import { Tabs, TabsList, TabsPanel, TabsTab } from "@ui-sdk/svelte/tabs";
   import ApiKeyForm from "./ApiKeyForm.svelte";
@@ -14,6 +15,8 @@
   let wanted = $state<Wanted[]>([]);
   let error = $state("");
   let needKey = $state(false);
+  let rejected = $state(false);
+  let changingKey = $state(false);
   let loaded = $state(false);
   let selected = $state<number | null>(null);
   let recs = $state(false);
@@ -54,8 +57,15 @@
   });
 
   function fail(e: unknown) {
-    if (e instanceof Unauthorized) needKey = true;
-    else error = (e as Error).message;
+    if (e instanceof Unauthorized) {
+      needKey = true;
+      rejected = apiKey.get() !== "";
+    } else error = (e as Error).message;
+  }
+
+  function saved() {
+    changingKey = false;
+    refresh();
   }
 
   function show(tab: string | null) {
@@ -78,31 +88,36 @@
         rel="noopener noreferrer">{version}</a
       >
     {/if}
+    <Button onclick={() => (changingKey = !changingKey)}>Change key</Button>
   </header>
 
-  {#if needKey}<ApiKeyForm onsave={refresh} />{/if}
+  {#if !loaded}
+    <!-- wait for the first request so the key form does not flash -->
+  {:else if needKey || changingKey}
+    <ApiKeyForm rejected={rejected && needKey} onsave={saved} />
+  {:else}
+    <Tabs value={recs ? "recs" : "downloads"} onValueChange={show}>
+      <TabsList aria-label="Sections">
+        <TabsTab value="downloads">Downloads</TabsTab>
+        <TabsTab value="recs">Recommendations</TabsTab>
+      </TabsList>
 
-  <Tabs value={recs ? "recs" : "downloads"} onValueChange={show}>
-    <TabsList aria-label="Sections">
-      <TabsTab value="downloads">Downloads</TabsTab>
-      <TabsTab value="recs">Recommendations</TabsTab>
-    </TabsList>
+      <TabsPanel value="downloads">
+        {#if selected !== null}
+          <JobDetail id={selected} />
+        {:else}
+          <Search bind:error onchange={refresh} onfail={fail} />
+          <CurrentJobs jobs={current} {loaded} />
+          <WantedList {wanted} onchange={refresh} onfail={fail} />
+          <JobHistory jobs={history} {loaded} />
+        {/if}
+      </TabsPanel>
 
-    <TabsPanel value="downloads">
-      {#if selected !== null}
-        <JobDetail id={selected} />
-      {:else}
-        <Search bind:error onchange={refresh} onfail={fail} />
-        <CurrentJobs jobs={current} {loaded} />
-        <WantedList {wanted} onchange={refresh} onfail={fail} />
-        <JobHistory jobs={history} {loaded} />
-      {/if}
-    </TabsPanel>
-
-    <TabsPanel value="recs">
-      {#if recs}<Recs />{/if}
-    </TabsPanel>
-  </Tabs>
+      <TabsPanel value="recs">
+        {#if recs}<Recs />{/if}
+      </TabsPanel>
+    </Tabs>
+  {/if}
 
   <OverlayHost />
 </main>
