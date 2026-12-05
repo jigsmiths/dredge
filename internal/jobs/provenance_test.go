@@ -3,6 +3,8 @@ package jobs
 import (
 	"context"
 	"errors"
+	"os"
+	"path/filepath"
 	"testing"
 	"time"
 
@@ -98,11 +100,11 @@ func TestARecommendationJobRecordsWhatItPlacedAndItsMembers(t *testing.T) {
 	}
 }
 
-func TestANormalJobRecordsNothing(t *testing.T) {
+func TestANormalPlaylistJobRecordsItsTracksButNothingProvisional(t *testing.T) {
 	r := newRig(t)
 	r.start()
 	j := r.waitFor(r.submit(plID).ID, Done)
-	if j.Origin != "" || len(r.provisional()) != 0 || len(r.members(link(plID))) != 0 {
+	if j.Origin != "" || len(r.provisional()) != 0 || len(r.members(link(plID))) != 3 {
 		t.Errorf("job = %+v, provisional = %+v, members = %+v", j, r.provisional(), r.members(link(plID)))
 	}
 	if w := r.wanted()["Uprising"]; w.Origin != "" {
@@ -202,6 +204,35 @@ func TestATrackANormalJobAlsoWantsIsNotProvisionalButStillJoinsThePlaylist(t *te
 	r.waitMember(lbLink2, "Uprising", uprising)
 	if _, ok := r.provisional()[uprising]; ok {
 		t.Errorf("provisional = %+v, want no %s", r.provisional(), uprising)
+	}
+}
+
+func TestAWantedSpotifyPlaylistTrackFetchedLaterJoinsItsM3U(t *testing.T) {
+	r := uprisingRig(t)
+	r.start()
+	r.waitFor(r.submit(plID).ID, Done)
+	m3u := filepath.Join(r.root, "Singles", "Roadtrip (Spotify "+plID+").m3u")
+	const before = "#EXTM3U\nHeart/Barracuda.flac\n"
+	if b, err := os.ReadFile(m3u); err != nil || string(b) != before {
+		t.Fatalf("m3u = %q, %v; want only Barracuda", b, err)
+	}
+	r.stockUprising()
+	r.m.CheckWanted()
+
+	const after = "#EXTM3U\nHeart/Barracuda.flac\nMuse/Uprising.flac\n"
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		b, _ := os.ReadFile(m3u)
+		if string(b) == after {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("m3u = %q, want Uprising after Barracuda", b)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	if _, ok := r.provisional()[uprising]; ok {
+		t.Errorf("provisional = %+v, want no %s for a playlist you asked for", r.provisional(), uprising)
 	}
 }
 

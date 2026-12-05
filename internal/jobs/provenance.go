@@ -3,6 +3,7 @@ package jobs
 import (
 	"context"
 	"database/sql"
+	"slices"
 	"strings"
 	"time"
 )
@@ -130,9 +131,22 @@ func (s *Store) ReplaceMembersKeepingPaths(ctx context.Context, playlist string,
 	return tx.Commit()
 }
 
-func (s *Store) FillMembers(ctx context.Context, key, path string) error {
-	_, err := s.db.ExecContext(ctx, `UPDATE playlist_tracks SET path = ? WHERE key = ? AND path = ''`, path, key)
-	return err
+func (s *Store) FillMembers(ctx context.Context, key, path string) (playlists []string, err error) {
+	rows, err := s.db.QueryContext(ctx, `UPDATE playlist_tracks SET path = ? WHERE key = ? AND path = '' RETURNING playlist_url`, path, key)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	for rows.Next() {
+		var p string
+		if err := rows.Scan(&p); err != nil {
+			return nil, err
+		}
+		if !slices.Contains(playlists, p) {
+			playlists = append(playlists, p)
+		}
+	}
+	return playlists, rows.Err()
 }
 
 func (s *Store) Members(ctx context.Context, playlist string) ([]Member, error) {
