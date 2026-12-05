@@ -276,11 +276,8 @@ type ScanStats struct {
 	RemovedParts int
 }
 
-// PartPattern names the files dredge writes before renaming them into place.
-// Scan removes the ones a crash left behind.
 const PartPattern = ".dredge-*.part"
 
-// a live download writes all the time, and a stalled one gives up within minutes
 const abandonedAfter = time.Hour
 
 func isPartFile(name string) bool {
