@@ -134,6 +134,7 @@ type fakeListenBrainz struct {
 	listens map[string][]listenbrainz.Listen
 	similar map[string][]listenbrainz.SimilarArtist
 	since   []time.Time
+	looking func()
 }
 
 func (f *fakeListenBrainz) Listens(_ context.Context, user string, since time.Time) ([]listenbrainz.Listen, error) {
@@ -194,6 +195,9 @@ func (f *fakeCatalogue) ArtistTopTracks(_ context.Context, mbid string) ([]track
 func (f *fakeListenBrainz) CreatedFor(_ context.Context, user string) ([]listenbrainz.Summary, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if f.looking != nil {
+		f.looking()
+	}
 	if f.err != nil {
 		return nil, f.err
 	}

@@ -217,6 +217,16 @@ func TestSavingAUserLooksAtListenBrainzStraightAway(t *testing.T) {
 	}
 }
 
+func TestACheckAskedForDuringALookIsNotLost(t *testing.T) {
+	r := newRig(t)
+	r.user("alice")
+	r.lb.looking = func() { r.s.CheckNow() }
+	r.poll()
+	if !r.s.pollDue(context.Background(), time.Now()) {
+		t.Error("a check asked for while looking was dropped")
+	}
+}
+
 func TestRunPollsOnTheStoredIntervalAndWhenAsked(t *testing.T) {
 	r := newRig(t)
 	r.user("alice")
