@@ -220,7 +220,6 @@ type listenBrainzFake struct {
 	similar   map[string][]listenbrainz.SimilarArtist
 }
 
-// plays has the listener play each artist once, at the given time.
 func (f *listenBrainzFake) plays(listener string, at time.Time, artists ...string) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -319,8 +318,7 @@ func (c *catalogue) stock(ts ...track.Track) {
 	}
 }
 
-// top makes the songs, stocked, the best known tracks of their artist.
-func (c *catalogue) top(ts ...track.Track) {
+func (c *catalogue) stockAsTopTracks(ts ...track.Track) {
 	c.stock(ts...)
 	c.mu.Lock()
 	defer c.mu.Unlock()

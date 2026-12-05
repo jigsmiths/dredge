@@ -70,6 +70,7 @@ func newDiscoverServer(t *testing.T) (*Client, *discoverServer) {
 	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
 	c := New(srv.URL, srv.Client())
+	c.labs = srv.URL
 	c.sleep = func(_ context.Context, d2 time.Duration) error {
 		d.mu.Lock()
 		d.slept = append(d.slept, d2)

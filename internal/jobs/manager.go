@@ -37,7 +37,7 @@ type Library interface {
 type Deps struct {
 	Spotify      Fetcher
 	ListenBrainz source.ListenBrainzFetcher
-	Mixes        source.MixFetcher // optional: playlists dredge put together for recommendations
+	Mixes        source.MixFetcher
 
 	Search   resolve.Searcher
 	Source   download.Source

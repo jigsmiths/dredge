@@ -27,7 +27,6 @@ type Listen struct {
 	Artists     []string
 }
 
-// Listens returns the user's listens since the given time, newest first.
 func (c *Client) Listens(ctx context.Context, user string, since time.Time) ([]Listen, error) {
 	var out []Listen
 	maxTS := int64(0)

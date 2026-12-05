@@ -75,19 +75,14 @@ type Client struct {
 	sleep func(context.Context, time.Duration) error
 }
 
-// New takes the API address, empty for the real one. A test server given here
-// also answers the labs API.
 func New(api string, hc *http.Client) *Client {
-	labs := defaultLabs
 	if api == "" {
 		api = defaultAPI
-	} else {
-		labs = api
 	}
 	if hc == nil {
 		hc = &http.Client{Timeout: 30 * time.Second}
 	}
-	return &Client{api: strings.TrimRight(api, "/"), labs: strings.TrimRight(labs, "/"), http: hc, sleep: sleep}
+	return &Client{api: strings.TrimRight(api, "/"), labs: defaultLabs, http: hc, sleep: sleep}
 }
 
 func sleep(ctx context.Context, d time.Duration) error {
@@ -284,7 +279,6 @@ func (c *Client) try(ctx context.Context, method, u string, body []byte, out any
 	return false, 0, nil
 }
 
-// resetIn is how long until ListenBrainz's rate limit window opens again.
 func resetIn(resp *http.Response) time.Duration {
 	n, err := strconv.Atoi(resp.Header.Get("X-RateLimit-Reset-In"))
 	if err != nil || n < 0 {

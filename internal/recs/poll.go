@@ -94,15 +94,17 @@ func (s *Service) Poll(ctx context.Context) error {
 			}
 			var link, name string
 			if patch == DiscoveryType {
-				if link, name, err = s.latestMix(ctx, u, cur, s.now()); err != nil {
+				mix, found, err := s.latestMix(ctx, u, cur, s.now())
+				if err != nil {
 					errs = append(errs, fmt.Errorf("%s, %s: %w", u.ListenBrainzUser, patch, err))
 					retryAt = time.Now().Add(retryAfterFailure)
 					continue
 				}
-				if link == "" {
+				if !found {
 					slog.Info("nothing to discover: no listens with known artists lately", "user", u.NavidromeUser)
 					continue
 				}
+				link, name = mix.link, mix.name
 			} else {
 				newest, ok := newestOf(lists, patch)
 				if !ok {

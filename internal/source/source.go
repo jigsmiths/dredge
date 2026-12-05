@@ -17,8 +17,7 @@ type Service string
 const (
 	Spotify      Service = "spotify"
 	ListenBrainz Service = "listenbrainz"
-	// Mix is a playlist dredge put together itself and stored.
-	Mix Service = "mix"
+	Mix          Service = "mix"
 )
 
 const mixPrefix = "dredge:mix/"

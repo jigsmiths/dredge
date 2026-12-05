@@ -1,5 +1,3 @@
-// Package musicbrainz reads artist links from the MusicBrainz web service. It
-// needs no account.
 package musicbrainz
 
 import (
@@ -38,7 +36,6 @@ type Client struct {
 	next time.Time
 }
 
-// New takes the API address, empty for the real one, and an optional client.
 func New(api string, hc *http.Client) *Client {
 	if api == "" {
 		api = defaultAPI
@@ -60,8 +57,6 @@ func sleep(ctx context.Context, d time.Duration) error {
 	}
 }
 
-// DeezerArtists returns the Deezer artist ids MusicBrainz links to the
-// artist. An artist MusicBrainz does not know has none.
 func (c *Client) DeezerArtists(ctx context.Context, artistMBID string) ([]string, error) {
 	var doc struct {
 		Relations []struct {

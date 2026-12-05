@@ -74,9 +74,7 @@ func (r *rig) discover(u User, now time.Time) []track.Track {
 	return got
 }
 
-// tasteOf gives the user's listens and the catalogue an answer for each
-// artist that leaves one track to choose, so the random pick has no say.
-func (r *rig) tasteOf(user string) {
+func (r *rig) tasteWithOneChoicePerArtist(user string) {
 	r.lb.listens = map[string][]listenbrainz.Listen{user: {
 		listen(1, "mbid-Seed", "Seed"), listen(2, "mbid-Seed", "Seed"), listen(3, "mbid-Other", "Other"),
 		listen(60, "mbid-Heard", "Heard"),
@@ -99,7 +97,7 @@ func (r *rig) tasteOf(user string) {
 func TestDiscoverTakesOneLesserKnownTrackOfEachArtistTheListenerHasNotHeardLately(t *testing.T) {
 	r := newRig(t)
 	u := r.discoveryUser("alice")
-	r.tasteOf("alice-lb")
+	r.tasteWithOneChoicePerArtist("alice-lb")
 	got := r.discover(u, saturday)
 	want := []string{"New - Three", "Forgotten - Again", "Also New - Song C"}
 	if !reflect.DeepEqual(titles(got), want) {
@@ -113,7 +111,7 @@ func TestDiscoverTakesOneLesserKnownTrackOfEachArtistTheListenerHasNotHeardLatel
 func TestDiscoverSeedsOnlyFromTheLastThirtyDays(t *testing.T) {
 	r := newRig(t)
 	u := r.discoveryUser("alice")
-	r.tasteOf("alice-lb")
+	r.tasteWithOneChoicePerArtist("alice-lb")
 	r.lb.similar["mbid-Heard"] = similar("Never Asked")
 	r.cat.top["mbid-Never Asked"] = songs("Never Asked", "X", "Y")
 	if got := titles(r.discover(u, saturday)); slices.Contains(got, "Never Asked - Y") {
@@ -183,7 +181,7 @@ func TestPickFromSkipsTheBestKnownTrackAndLeansToTheNextOnes(t *testing.T) {
 func TestPollBuildsAWeeklyDiscoveryAndKeepsItForAWeek(t *testing.T) {
 	r := newRig(t)
 	u := r.discoveryUser("alice")
-	r.tasteOf("alice-lb")
+	r.tasteWithOneChoicePerArtist("alice-lb")
 	r.lb.err = listenbrainz.ErrNoUser
 	now := saturday
 	r.s.now = func() time.Time { return now }

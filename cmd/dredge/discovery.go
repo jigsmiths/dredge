@@ -14,9 +14,6 @@ type topTracks interface {
 	TopTracks(ctx context.Context, deezerArtistID string) ([]track.Track, error)
 }
 
-// artistTracks finds a MusicBrainz artist's top tracks on Deezer, through the
-// Deezer page MusicBrainz links the artist to, so that no artist is guessed by
-// name.
 type artistTracks struct {
 	links deezerLinks
 	tops  topTracks

@@ -13,7 +13,6 @@ import (
 	"github.com/jigsmiths/dredge/internal/track"
 )
 
-// Mixes reads back the playlists dredge put together, for the job queue.
 type Mixes struct{ DB *sql.DB }
 
 func mixLink(id int64) string {
@@ -71,16 +70,14 @@ func (s store) saveMix(ctx context.Context, userID int64, name string, at time.T
 	return id, tx.Commit()
 }
 
-// suggested returns every song dredge put in the user's mixes, and the
-// artists it put in those made since the given time.
-func (s store) suggested(ctx context.Context, userID int64, since time.Time) (songs, artists map[string]bool, err error) {
+func (s store) suggested(ctx context.Context, userID int64, artistsSince time.Time) (songs, recentArtists map[string]bool, err error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT t.title, t.artists, t.artist_mbid, m.created_at
 		FROM rec_mix_tracks t JOIN rec_mixes m ON m.id = t.mix_id WHERE m.user_id = ?`, userID)
 	if err != nil {
 		return nil, nil, err
 	}
 	defer func() { _ = rows.Close() }()
-	songs, artists = map[string]bool{}, map[string]bool{}
+	songs, recentArtists = map[string]bool{}, map[string]bool{}
 	for rows.Next() {
 		var title, names, mbid string
 		var at int64
@@ -88,15 +85,13 @@ func (s store) suggested(ctx context.Context, userID int64, since time.Time) (so
 			return nil, nil, err
 		}
 		songs[songKey(title, strings.Split(names, "\n"))] = true
-		if at >= since.Unix() {
-			artists[mbid] = true
+		if at >= artistsSince.Unix() {
+			recentArtists[mbid] = true
 		}
 	}
-	return songs, artists, rows.Err()
+	return songs, recentArtists, rows.Err()
 }
 
-// mixMadeAt is when the mix behind a link was put together, and false for a
-// link that is not one of dredge's mixes.
 func (s store) mixMadeAt(ctx context.Context, link string) (time.Time, bool, error) {
 	ref, err := source.Parse(link)
 	if err != nil || ref.Service != source.Mix {

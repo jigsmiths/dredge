@@ -12,8 +12,6 @@ import (
 	"github.com/jigsmiths/dredge/internal/track"
 )
 
-// DiscoveryType is the playlist dredge puts together itself each week, from
-// artists like the ones a user plays.
 const DiscoveryType = "weekly-discovery"
 
 const (
@@ -22,20 +20,17 @@ const (
 	recentArtistDays = 28
 	seedArtists      = 10
 	mixSize          = 50
-	// a pick comes from an artist's second to fifth best known tracks
-	pickPool = 4
-	mixEvery = 7 * 24 * time.Hour
+	skippedTopHits   = 1
+	choicesPerArtist = 4
+	mixEvery         = 7 * 24 * time.Hour
 	// MusicBrainz answers once a second, so this bounds a mix to a few minutes
 	maxArtistLookups = 150
 )
 
-// Catalogue finds an artist's best known tracks, best known first, with their
-// lengths.
 type Catalogue interface {
 	ArtistTopTracks(ctx context.Context, artistMBID string) ([]track.Track, error)
 }
 
-// Library finds a file the library already has.
 type Library interface {
 	ByMeta(ctx context.Context, title string, artists []string) (string, bool, error)
 }
@@ -45,6 +40,14 @@ type pick struct {
 	artistMBID string
 }
 
+type heard struct {
+	mbids, names map[string]bool
+}
+
+func (h heard) has(a listenbrainz.SimilarArtist) bool {
+	return h.mbids[a.MBID] || h.names[track.NormArtist(a.Name)]
+}
+
 func songKey(title string, artists []string) string {
 	if len(artists) == 0 {
 		return track.NormTitle(title)
@@ -52,35 +55,12 @@ func songKey(title string, artists []string) string {
 	return track.NormTitle(title) + "\n" + track.NormArtist(artists[0])
 }
 
-// discover picks one track each from artists similar to the ones the user
-// played in the last 30 days, leaving out every artist they played in the
-// last 90 and every track dredge suggested before or the library has.
 func (s *Service) discover(ctx context.Context, u User, now time.Time) ([]pick, error) {
 	listens, err := s.opt.ListenBrainz.Listens(ctx, u.ListenBrainzUser, now.AddDate(0, 0, -heardDays))
 	if err != nil {
 		return nil, err
 	}
-	heardMBIDs, heardNames := map[string]bool{}, map[string]bool{}
-	plays := map[string]int{}
-	seedSince := now.AddDate(0, 0, -seedDays)
-	for _, l := range listens {
-		for _, n := range l.Artists {
-			heardNames[track.NormArtist(n)] = true
-		}
-		for _, id := range l.ArtistMBIDs {
-			heardMBIDs[id] = true
-			if !l.At.Before(seedSince) {
-				plays[id]++
-			}
-		}
-	}
-	seeds := make([]string, 0, len(plays))
-	for id := range plays {
-		seeds = append(seeds, id)
-	}
-	slices.SortFunc(seeds, func(a, b string) int { return cmp.Or(plays[b]-plays[a], cmp.Compare(a, b)) })
-	seeds = seeds[:min(len(seeds), seedArtists)]
-
+	seeds, played := mostPlayed(listens, now.AddDate(0, 0, -seedDays))
 	lists := make([][]listenbrainz.SimilarArtist, len(seeds))
 	for i, id := range seeds {
 		if lists[i], err = s.opt.ListenBrainz.SimilarArtists(ctx, id); err != nil {
@@ -91,19 +71,45 @@ func (s *Service) discover(ctx context.Context, u User, now time.Time) ([]pick, 
 	if err != nil {
 		return nil, err
 	}
-	// take each seed's next most similar artist in turn, so no one seed fills
-	// the mix, and artists suggested lately only after all the others
+	return s.pickTracks(ctx, interleave(lists, played, recentArtists), suggested, weekRand(u.ListenBrainzUser, now))
+}
+
+func mostPlayed(listens []listenbrainz.Listen, seedSince time.Time) ([]string, heard) {
+	h := heard{mbids: map[string]bool{}, names: map[string]bool{}}
+	plays := map[string]int{}
+	for _, l := range listens {
+		for _, n := range l.Artists {
+			h.names[track.NormArtist(n)] = true
+		}
+		for _, id := range l.ArtistMBIDs {
+			h.mbids[id] = true
+			if !l.At.Before(seedSince) {
+				plays[id]++
+			}
+		}
+	}
+	seeds := make([]string, 0, len(plays))
+	for id := range plays {
+		seeds = append(seeds, id)
+	}
+	slices.SortFunc(seeds, func(a, b string) int { return cmp.Or(plays[b]-plays[a], cmp.Compare(a, b)) })
+	return seeds[:min(len(seeds), seedArtists)], h
+}
+
+// interleave takes each list's next artist in turn, so no one seed fills the
+// mix, and puts the recently suggested artists after all the others.
+func interleave(lists [][]listenbrainz.SimilarArtist, played heard, recentArtists map[string]bool) []string {
 	var fresh, recent []string
 	taken := map[string]bool{}
-	for i := 0; ; i++ {
+	for rank := 0; ; rank++ {
 		more := false
 		for _, l := range lists {
-			if i >= len(l) {
+			if rank >= len(l) {
 				continue
 			}
 			more = true
-			a := l[i]
-			if taken[a.MBID] || heardMBIDs[a.MBID] || heardNames[track.NormArtist(a.Name)] {
+			a := l[rank]
+			if taken[a.MBID] || played.has(a) {
 				continue
 			}
 			taken[a.MBID] = true
@@ -114,11 +120,12 @@ func (s *Service) discover(ctx context.Context, u User, now time.Time) ([]pick, 
 			}
 		}
 		if !more {
-			break
+			return append(fresh, recent...)
 		}
 	}
+}
 
-	rng := weekRand(u.ListenBrainzUser, now)
+func (s *Service) pickTracks(ctx context.Context, artists []string, suggested map[string]bool, rng *rand.Rand) ([]pick, error) {
 	var out []pick
 	var ownedErr error
 	known := func(t track.Track) bool {
@@ -134,7 +141,7 @@ func (s *Service) discover(ctx context.Context, u User, now time.Time) ([]pick, 
 		}
 		return ok || err != nil
 	}
-	for i, id := range append(fresh, recent...) {
+	for i, id := range artists {
 		if len(out) == mixSize || i == maxArtistLookups {
 			break
 		}
@@ -154,44 +161,46 @@ func (s *Service) discover(ctx context.Context, u User, now time.Time) ([]pick, 
 	return out, nil
 }
 
-// pickFrom draws one of the artist's second to fifth best known tracks,
-// leaning to the better known, from the ones that are the song as first
-// released and not yet known to the listener.
 func pickFrom(top []track.Track, known func(track.Track) bool, rng *rand.Rand) (track.Track, bool) {
-	if len(top) == 0 {
+	if len(top) <= skippedTopHits {
 		return track.Track{}, false
 	}
-	hit := track.NormTitle(top[0].Title)
-	var pool []track.Track
-	for _, t := range top[1:] {
-		if len(pool) == pickPool {
+	hits := map[string]bool{}
+	for _, t := range top[:skippedTopHits] {
+		hits[track.NormTitle(t.Title)] = true
+	}
+	var choices []track.Track
+	for _, t := range top[skippedTopHits:] {
+		if len(choices) == choicesPerArtist {
 			break
 		}
-		if t.Title == "" || len(t.Artists) == 0 || t.DurationMS <= 0 || track.NormTitle(t.Title) == hit ||
+		if t.Title == "" || len(t.Artists) == 0 || t.DurationMS <= 0 || hits[track.NormTitle(t.Title)] ||
 			track.IsOtherVersion(t.Title) || known(t) {
 			continue
 		}
-		pool = append(pool, t)
+		choices = append(choices, t)
 	}
-	if len(pool) == 0 {
+	if len(choices) == 0 {
 		return track.Track{}, false
 	}
-	// weights n, n-1, ... 1
-	n := rng.IntN(len(pool) * (len(pool) + 1) / 2)
-	for i, t := range pool {
-		if n -= len(pool) - i; n < 0 {
-			return t, true
+	return choices[rankWeighted(len(choices), rng)], true
+}
+
+// rankWeighted draws an index below n, giving index i a weight of n-i.
+func rankWeighted(n int, rng *rand.Rand) int {
+	draw := rng.IntN(n * (n + 1) / 2)
+	for i := range n {
+		if draw -= n - i; draw < 0 {
+			return i
 		}
 	}
-	return pool[len(pool)-1], true
+	return n - 1
 }
 
 func weekOf(now time.Time) time.Time {
 	return now.AddDate(0, 0, -((int(now.Weekday()) + 6) % 7))
 }
 
-// weekRand draws the same for a listener all week, and differently for
-// another listener or week.
 func weekRand(lbUser string, now time.Time) *rand.Rand {
 	h := fnv.New64a()
 	_, _ = h.Write([]byte(lbUser + "\n" + weekOf(now).Format(time.DateOnly)))
@@ -203,27 +212,28 @@ func mixName(lbUser string, now time.Time) string {
 	return "Weekly Discovery for " + lbUser + ", week of " + weekOf(now).Format("2006-01-02 Mon")
 }
 
-// latestMix returns the user's mix of this week, putting a new one together
-// when the current one is a week old. link is empty when there was nothing to
-// put in one.
-func (s *Service) latestMix(ctx context.Context, u User, cur Current, now time.Time) (link, name string, err error) {
+type mixChoice struct {
+	link, name string
+}
+
+func (s *Service) latestMix(ctx context.Context, u User, cur Current, now time.Time) (mixChoice, bool, error) {
 	if cur.Playlist != "" {
 		made, ok, err := s.st.mixMadeAt(ctx, cur.Playlist)
 		if err != nil {
-			return "", "", err
+			return mixChoice{}, false, err
 		}
 		if ok && now.Sub(made) < mixEvery {
-			return cur.Playlist, cur.Name, nil
+			return mixChoice{cur.Playlist, cur.Name}, true, nil
 		}
 	}
 	picks, err := s.discover(ctx, u, now)
 	if err != nil || len(picks) == 0 {
-		return "", "", err
+		return mixChoice{}, false, err
 	}
-	name = mixName(u.ListenBrainzUser, now)
+	name := mixName(u.ListenBrainzUser, now)
 	id, err := s.st.saveMix(ctx, u.ID, name, now, picks)
 	if err != nil {
-		return "", "", err
+		return mixChoice{}, false, err
 	}
-	return mixLink(id), name, nil
+	return mixChoice{mixLink(id), name}, true, nil
 }
