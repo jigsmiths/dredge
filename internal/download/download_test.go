@@ -40,6 +40,7 @@ type fakeSource struct {
 	body      func(w io.Writer) error // nil writes a valid FLAC
 	art       []byte
 	artErr    error
+	dropsAt   []int64
 }
 
 func (s *fakeSource) Find(_ context.Context, isrc, artist, title string) (monochrome.Track, error) {
@@ -70,6 +71,9 @@ func (s *fakeSource) Download(ctx context.Context, _ monochrome.Track, w io.Writ
 		case <-ctx.Done():
 			return 0, ctx.Err()
 		}
+	}
+	for _, at := range s.dropsAt {
+		monochrome.ReportDrop(ctx, at, 177_000_000, errors.New("stream reset"))
 	}
 	if s.body != nil {
 		return 0, s.body(w)

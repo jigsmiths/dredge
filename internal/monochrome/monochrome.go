@@ -26,13 +26,13 @@ import (
 )
 
 const (
-	defaultWeb   = "https://monochrome.st"
-	discoveryTTL = 6 * time.Hour
-	maxAttempts  = 3
-	maxResumes   = 5
-	maxPage      = 16 << 20
-	maxArtwork   = 8 << 20
-	stallTimeout = time.Minute
+	defaultWeb                = "https://monochrome.st"
+	discoveryTTL              = 6 * time.Hour
+	maxAttempts               = 3
+	maxResumesWithoutProgress = 5
+	maxPage                   = 16 << 20
+	maxArtwork                = 8 << 20
+	stallTimeout              = time.Minute
 
 	requestTimeout = 30 * time.Second
 	userAgent      = "Mozilla/5.0 (X11; Linux x86_64; rv:120.0) Gecko/20100101 Firefox/120.0"
@@ -390,6 +390,25 @@ func ReportProgress(ctx context.Context, done, total int64) {
 	}
 }
 
+type dropsKey struct{}
+
+type DropFunc func(at, total int64, err error)
+
+func WithDrops(ctx context.Context, f DropFunc) context.Context {
+	return context.WithValue(ctx, dropsKey{}, f)
+}
+
+const (
+	resumeTries     = 4
+	resumeRetryWait = time.Second
+)
+
+func ReportDrop(ctx context.Context, at, total int64, err error) {
+	if f, ok := ctx.Value(dropsKey{}).(DropFunc); ok {
+		f(at, total, err)
+	}
+}
+
 type countReader struct {
 	ctx         context.Context
 	r           io.Reader
@@ -437,7 +456,7 @@ func (c *Client) Download(ctx context.Context, t Track, w io.Writer) (int64, err
 	total := resp.ContentLength
 	_, counting := ctx.Value(progressKey{}).(func(done, total int64))
 	var n int64
-	for resumes := 0; ; resumes++ {
+	for stuck := 0; ; {
 		rd := &errReader{r: br}
 		var src io.Reader = rd
 		if counting {
@@ -448,16 +467,18 @@ func (c *Client) Download(ctx context.Context, t Track, w io.Writer) (int64, err
 		if err == nil {
 			break
 		}
+		if m > 0 {
+			stuck = 0
+		} else {
+			stuck++
+		}
 		// only a failed read is worth resuming, not a write the tagger refused
-		if rd.err == nil || ctx.Err() != nil || total < 0 || resumes >= maxResumes {
+		if rd.err == nil || ctx.Err() != nil || total < 0 || stuck >= maxResumesWithoutProgress {
 			return n, causeOr(ctx, err)
 		}
 		slog.Warn("download interrupted, resuming", "track", t.ID, "at", n, "of", total, "err", err)
-		next, rerr := c.open(ctx, u, n)
-		if rerr == nil && !resumedAt(next, n) {
-			_ = next.Body.Close()
-			rerr = fmt.Errorf("monochrome: download: server did not resume at byte %d (HTTP %d)", n, next.StatusCode)
-		}
+		ReportDrop(ctx, n, total, err)
+		next, rerr := c.resume(ctx, u, n)
 		if rerr != nil {
 			return n, fmt.Errorf("%w (resume failed: %w)", err, rerr)
 		}
@@ -470,6 +491,34 @@ func (c *Client) Download(ctx context.Context, t Track, w io.Writer) (int64, err
 		return n, fmt.Errorf("monochrome: download ended after %d of %d bytes", n, total)
 	}
 	return n, nil
+}
+
+func (c *Client) resume(ctx context.Context, u string, from int64) (*http.Response, error) {
+	var err error
+	for try := 1; try <= resumeTries; try++ {
+		if try > 1 {
+			if serr := c.sleep(ctx, time.Duration(try-1)*resumeRetryWait); serr != nil {
+				return nil, serr
+			}
+		}
+		var resp *http.Response
+		resp, err = c.open(ctx, u, from)
+		if err != nil {
+			if ctx.Err() != nil {
+				return nil, err
+			}
+			continue
+		}
+		if resumedAt(resp, from) {
+			return resp, nil
+		}
+		_ = resp.Body.Close()
+		err = fmt.Errorf("monochrome: download: server did not resume at byte %d (HTTP %d)", from, resp.StatusCode)
+		if !httpretry.Transient(resp.StatusCode) {
+			return nil, err
+		}
+	}
+	return nil, err
 }
 
 // open starts a download at byte from, or the beginning if it is 0.

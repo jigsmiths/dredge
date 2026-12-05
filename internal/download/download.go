@@ -293,9 +293,11 @@ func one(ctx context.Context, it resolve.Item, src Source, rec Recorder, opt Opt
 	if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
 		return fail("%w", err)
 	}
-	fctx := ctx
+	fctx := monochrome.WithDrops(ctx, func(at, total int64, _ error) {
+		note(fmt.Sprintf("connection dropped at %.1f MB of %.1f MB, resuming", float64(at)/1e6, float64(total)/1e6), false)
+	})
 	if opt.Bytes != nil {
-		fctx = monochrome.WithProgress(ctx, func(done, total int64) { opt.Bytes(it, done, total) })
+		fctx = monochrome.WithProgress(fctx, func(done, total int64) { opt.Bytes(it, done, total) })
 	}
 	wantMS := it.Track.DurationMS
 	if wantMS == 0 {

@@ -75,6 +75,16 @@ func TestARateLimitIsReportedWithTheWait(t *testing.T) {
 	}
 }
 
+func TestADroppedConnectionIsReportedWithHowFarItGot(t *testing.T) {
+	opt, _ := setup(t)
+	got := collect(&opt)
+	src := &fakeSource{stocked: map[string]bool{"I": true}, dropsAt: []int64{39_600_000}}
+	Run(context.Background(), []resolve.Item{need("I", "All Too Well", "Taylor Swift")}, src, &fakeRecorder{}, opt)
+	if all := messages(*got); !strings.Contains(all, "connection dropped at 39.6 MB of 177.0 MB, resuming") {
+		t.Errorf("events lack the drop:\n%s", all)
+	}
+}
+
 func TestATrackTheCatalogueLacksIsReported(t *testing.T) {
 	opt, _ := setup(t)
 	got := collect(&opt)
