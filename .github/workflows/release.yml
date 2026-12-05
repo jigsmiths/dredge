@@ -3,10 +3,11 @@ name: Release
 on:
   workflow_dispatch:
     inputs:
-      republish:
-        description: Publish the latest tag again, after a failed release
-        type: boolean
-        default: false
+      mode:
+        description: "next: tag what the commits call for. force: tag a patch even for ci or chore commits. republish: publish the latest tag again, after a failed release"
+        type: choice
+        options: [next, force, republish]
+        default: next
 
 permissions:
   contents: write
@@ -29,10 +30,10 @@ jobs:
       - name: Tag the next version, if the commits call for one
         id: tag
         env:
-          REPUBLISH: ${{ inputs.republish }}
+          MODE: ${{ inputs.mode }}
         run: |
           current=$(svu current)
-          if [ "$REPUBLISH" = true ]; then
+          if [ "$MODE" = republish ]; then
             if ! git rev-parse -q --verify "refs/tags/$current" > /dev/null; then
               echo "No tag to release yet"
               exit 1
@@ -41,7 +42,16 @@ jobs:
             echo "tag=$current" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          next=$(svu next --v0)
+          if git rev-parse -q --verify "refs/tags/$current" > /dev/null &&
+            [ "$(git rev-parse HEAD)" = "$(git rev-parse "$current^{commit}")" ]; then
+            echo "Nothing merged since $current"
+            exit 0
+          fi
+          case "$MODE" in
+            next) next=$(svu next --v0) ;;
+            force) next=$(svu next --v0 --always) ;;
+            *) echo "Unknown mode: $MODE"; exit 1 ;;
+          esac
           if [ "$next" = "$current" ]; then
             echo "No release needed (current: $current)"
             exit 0
