@@ -53,7 +53,7 @@ func TestActivityShowsTheDownloadsInFlightAndTheLatestLines(t *testing.T) {
 	r.src.stall = make(chan struct{})
 	r.src.started = make(chan string, 4)
 	r.start()
-	j := r.submit(plID)
+	j := r.submit(plID2)
 	<-r.src.started
 	r.waitFor(j.ID, Running)
 
