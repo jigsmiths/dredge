@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/jigsmiths/dredge/internal/db"
 	"github.com/jigsmiths/dredge/internal/jobs"
@@ -20,6 +21,14 @@ func (oneListener) CreatedFor(_ context.Context, user string) ([]listenbrainz.Su
 	if user != "alice-lb" {
 		return nil, listenbrainz.ErrNoUser
 	}
+	return nil, nil
+}
+
+func (oneListener) Listens(context.Context, string, time.Time) ([]listenbrainz.Listen, error) {
+	return nil, nil
+}
+
+func (oneListener) SimilarArtists(context.Context, string) ([]listenbrainz.SimilarArtist, error) {
 	return nil, nil
 }
 

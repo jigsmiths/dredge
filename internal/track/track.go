@@ -39,6 +39,24 @@ var (
 	differentRecording = regexp.MustCompile(`(?i)\b(?:live|remix|mix|edit|acoustic|demo|instrumental|karaoke|cover)\b`)
 )
 
+var (
+	versionTag  = regexp.MustCompile(`[(\[][^)\]]*[)\]]`)
+	dashVersion = regexp.MustCompile(`\s-\s.*$`)
+	// unlike differentRecording, an edit is often the version people know
+	otherVersion = regexp.MustCompile(`(?i)\b(?:live|remix|mix|acoustic|demo|instrumental|karaoke|cover)\b`)
+)
+
+// IsOtherVersion reports whether a title's tag marks a live, remixed or other
+// version of a song rather than the song as first released.
+func IsOtherVersion(title string) bool {
+	for _, tag := range append(versionTag.FindAllString(title, -1), dashVersion.FindString(title)) {
+		if otherVersion.MatchString(tag) {
+			return true
+		}
+	}
+	return false
+}
+
 func stripRelease(re *regexp.Regexp, s string) string {
 	return re.ReplaceAllStringFunc(s, func(m string) string {
 		if differentRecording.MatchString(m) {

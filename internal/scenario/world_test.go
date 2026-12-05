@@ -216,6 +216,43 @@ type listenBrainzFake struct {
 	listeners map[string][]listenbrainz.Summary
 	playlists map[string]*listenbrainz.Playlist
 	n         int
+	listens   map[string][]listenbrainz.Listen
+	similar   map[string][]listenbrainz.SimilarArtist
+}
+
+// plays has the listener play each artist once, at the given time.
+func (f *listenBrainzFake) plays(listener string, at time.Time, artists ...string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for _, a := range artists {
+		f.listens[listener] = append(f.listens[listener], listenbrainz.Listen{At: at, ArtistMBIDs: []string{"mbid-" + a}, Artists: []string{a}})
+	}
+}
+
+func (f *listenBrainzFake) alike(artist string, others ...string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for _, o := range others {
+		f.similar["mbid-"+artist] = append(f.similar["mbid-"+artist], listenbrainz.SimilarArtist{MBID: "mbid-" + o, Name: o})
+	}
+}
+
+func (f *listenBrainzFake) Listens(_ context.Context, user string, since time.Time) ([]listenbrainz.Listen, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	var out []listenbrainz.Listen
+	for _, l := range f.listens[user] {
+		if !l.At.Before(since) {
+			out = append(out, l)
+		}
+	}
+	return out, nil
+}
+
+func (f *listenBrainzFake) SimilarArtists(_ context.Context, mbid string) ([]listenbrainz.SimilarArtist, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return slices.Clone(f.similar[mbid]), nil
 }
 
 func (f *listenBrainzFake) publish(listener, patch string, at time.Time, tracks ...track.Track) string {
@@ -253,6 +290,7 @@ type catalogue struct {
 	mu      sync.Mutex
 	known   []match.Candidate
 	stocked map[string]bool
+	tops    map[string][]track.Track
 	n       int
 	hold    chan struct{}
 	waiting chan string
@@ -279,6 +317,22 @@ func (c *catalogue) stock(ts ...track.Track) {
 		c.stocked[isrc] = true
 		c.mu.Unlock()
 	}
+}
+
+// top makes the songs, stocked, the best known tracks of their artist.
+func (c *catalogue) top(ts ...track.Track) {
+	c.stock(ts...)
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	for _, t := range ts {
+		c.tops["mbid-"+t.Artists[0]] = append(c.tops["mbid-"+t.Artists[0]], t)
+	}
+}
+
+func (c *catalogue) ArtistTopTracks(_ context.Context, mbid string) ([]track.Track, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return slices.Clone(c.tops[mbid]), nil
 }
 
 func (c *catalogue) Search(_ context.Context, q string, _ int) ([]match.Candidate, error) {
@@ -407,8 +461,11 @@ func newWorldWithKey(t *testing.T, key string) *world {
 		root: root, passwords: map[string]string{"alice": "alice-pw", "bob": "bob-pw"},
 		songs: map[string]string{}, stars: map[string][]string{}, lists: map[string]*navidrome.Playlist{},
 	}
-	w.lb = &listenBrainzFake{listeners: map[string][]listenbrainz.Summary{"alice-lb": nil, "bob-lb": nil}, playlists: map[string]*listenbrainz.Playlist{}}
-	w.cat = &catalogue{stocked: map[string]bool{}}
+	w.lb = &listenBrainzFake{
+		listeners: map[string][]listenbrainz.Summary{"alice-lb": nil, "bob-lb": nil}, playlists: map[string]*listenbrainz.Playlist{},
+		listens: map[string][]listenbrainz.Listen{}, similar: map[string][]listenbrainz.SimilarArtist{},
+	}
+	w.cat = &catalogue{stocked: map[string]bool{}, tops: map[string][]track.Track{}}
 	w.slsk = &soulseekFake{t: t, shared: map[string]bool{}}
 	w.spot = &spotifyFake{lists: map[string]*spotify.Collection{}}
 	w.boot()
@@ -418,13 +475,14 @@ func newWorldWithKey(t *testing.T, key string) *world {
 
 func (w *world) boot() {
 	layout := library.Layout{Root: w.root, SinglesDir: "Singles"}
+	index := library.NewIndex(w.conn)
 	w.jobs = jobs.NewManager(jobs.NewStore(w.conn), jobs.Deps{
-		Spotify: w.spot, ListenBrainz: w.lb, Search: w.cat, Source: w.cat, Soulseek: w.slsk,
-		Library: library.NewIndex(w.conn), Layout: layout,
+		Spotify: w.spot, ListenBrainz: w.lb, Mixes: recs.Mixes{DB: w.conn}, Search: w.cat, Source: w.cat, Soulseek: w.slsk,
+		Library: index, Layout: layout,
 		Workers: 2, Jobs: 1, Attempts: 1, Poll: 10 * time.Millisecond,
 	})
 	w.recs = recs.New(recs.Options{
-		DB: w.conn, Jobs: w.jobs, Login: w.nd.login, ListenBrainz: w.lb, Secret: "scenario-secret", NoAPIKey: w.key == "", Layout: layout,
+		DB: w.conn, Jobs: w.jobs, Login: w.nd.login, ListenBrainz: w.lb, Catalogue: w.cat, Library: index, Secret: "scenario-secret", NoAPIKey: w.key == "", Layout: layout,
 	})
 	w.api = server.New(server.Options{Jobs: w.jobs, Recs: w.recs, APIKey: w.key, Search: w.cat})
 	ctx, cancel := context.WithCancel(context.Background())

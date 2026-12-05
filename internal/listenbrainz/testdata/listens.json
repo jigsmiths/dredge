@@ -1,0 +1,86 @@
+{
+ "payload": {
+  "count": 3,
+  "latest_listen_ts": 1771413706,
+  "oldest_listen_ts": 1160599019,
+  "user_id": "listener",
+  "listens": [
+   {
+    "inserted_at": 1771413900,
+    "listened_at": 1771413706,
+    "recording_msid": "e0f102e3-e1ea-4b24-8fa7-f7df48f80afc",
+    "track_metadata": {
+     "additional_info": {
+      "artist_mbids": ["1c70a3fc-fa3c-4be1-8b55-c3192db8a884", "f3f9e76a-0685-4a9a-97d1-6fa2b50f9fba"],
+      "artist_names": ["Röyksopp", "Susanne Sundfør"],
+      "duration_ms": 326560,
+      "recording_mbid": "46f0b53f-6731-457c-93e7-57cff0e5b0c2"
+     },
+     "artist_name": "Röyksopp feat. Susanne Sundfør",
+     "mbid_mapping": {
+      "artist_mbids": ["1c70a3fc-fa3c-4be1-8b55-c3192db8a884", "f3f9e76a-0685-4a9a-97d1-6fa2b50f9fba"],
+      "artists": [
+       {"artist_credit_name": "Röyksopp", "artist_mbid": "1c70a3fc-fa3c-4be1-8b55-c3192db8a884", "join_phrase": " feat. "},
+       {"artist_credit_name": "Susanne Sundfør", "artist_mbid": "f3f9e76a-0685-4a9a-97d1-6fa2b50f9fba", "join_phrase": ""}
+      ],
+      "caa_id": 32916450708,
+      "caa_release_mbid": "f1418001-7f1e-46af-bfdb-95faeded8841",
+      "recording_mbid": "46f0b53f-6731-457c-93e7-57cff0e5b0c2",
+      "recording_name": "Tell Him",
+      "release_group_mbid": "1d98b0bc-5832-49d2-a93e-463032631a2f",
+      "release_mbid": "e96c2e7b-94fd-4fbe-9c44-1a27d8664825"
+     },
+     "release_name": "Profound Mysteries II",
+     "track_name": "Tell Him"
+    },
+    "user_name": "listener"
+   },
+   {
+    "inserted_at": 1771413837,
+    "listened_at": 1771413380,
+    "recording_msid": "067530cc-6dff-4981-8753-ebd1cb76d185",
+    "track_metadata": {
+     "additional_info": {
+      "artist_mbids": ["1c70a3fc-fa3c-4be1-8b55-c3192db8a884"],
+      "artist_names": ["Röyksopp"],
+      "duration_ms": 229690,
+      "recording_mbid": "a8eb2940-b706-4e35-afd2-f15feec4eb20"
+     },
+     "artist_name": "Röyksopp",
+     "mbid_mapping": {
+      "artist_mbids": ["1c70a3fc-fa3c-4be1-8b55-c3192db8a884"],
+      "artists": [
+       {"artist_credit_name": "Röyksopp", "artist_mbid": "1c70a3fc-fa3c-4be1-8b55-c3192db8a884", "join_phrase": ""}
+      ],
+      "recording_mbid": "a8eb2940-b706-4e35-afd2-f15feec4eb20",
+      "recording_name": "Remembering the Departed",
+      "release_mbid": "e96c2e7b-94fd-4fbe-9c44-1a27d8664825"
+     },
+     "release_name": "Profound Mysteries II",
+     "track_name": "Remembering the Departed"
+    },
+    "user_name": "listener"
+   },
+   {
+    "inserted_at": 1770131423,
+    "listened_at": 1770131423,
+    "recording_msid": "19c4df34-657a-4c8b-bdea-781228cf6c82",
+    "track_metadata": {
+     "additional_info": {
+      "artist_mbids": ["78b8347b-a1e2-4e36-a917-92d632a62c18"],
+      "artist_names": ["Republica"],
+      "duration_ms": 301010,
+      "recording_mbid": "69efa490-49b0-4363-93e8-3cf02373d628"
+     },
+     "artist_name": "Republica",
+     "mbid_mapping": {
+      "recording_mbid": "69efa490-49b0-4363-93e8-3cf02373d628"
+     },
+     "release_name": "Republica",
+     "track_name": "Ready to Go (US mix)"
+    },
+    "user_name": "listener"
+   }
+  ]
+ }
+}

@@ -28,6 +28,8 @@ type Session interface {
 
 type ListenBrainz interface {
 	CreatedFor(ctx context.Context, user string) ([]listenbrainz.Summary, error)
+	Listens(ctx context.Context, user string, since time.Time) ([]listenbrainz.Listen, error)
+	SimilarArtists(ctx context.Context, artistMBID string) ([]listenbrainz.SimilarArtist, error)
 }
 
 type Options struct {
@@ -35,17 +37,20 @@ type Options struct {
 	Jobs         *jobs.Manager
 	Login        func(ctx context.Context, user, password string) (Session, error)
 	ListenBrainz ListenBrainz
+	Catalogue    Catalogue
+	Library      Library
 	Secret       string
 	NoAPIKey     bool
 	Layout       library.Layout
 	SyncEvery    time.Duration
 }
 
-var FollowableTypes = []string{"weekly-exploration", "weekly-jams", "daily-jams"}
+var FollowableTypes = []string{"weekly-exploration", "weekly-jams", "daily-jams", DiscoveryType}
 
 type Service struct {
 	opt Options
 	st  store
+	now func() time.Time
 
 	mu           sync.Mutex
 	songIDByPath map[string]string
@@ -56,7 +61,7 @@ type Service struct {
 }
 
 func New(opt Options) *Service {
-	return &Service{opt: opt, st: store{opt.DB}, songIDByPath: map[string]string{}, kick: make(chan struct{}, 1)}
+	return &Service{opt: opt, st: store{opt.DB}, now: time.Now, songIDByPath: map[string]string{}, kick: make(chan struct{}, 1)}
 }
 
 func (s *Service) Ready() string {

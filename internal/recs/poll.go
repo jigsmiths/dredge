@@ -79,21 +79,38 @@ func (s *Service) Poll(ctx context.Context) error {
 	var errs []error
 	var retryAt time.Time
 	for _, u := range users {
-		lists, err := s.opt.ListenBrainz.CreatedFor(ctx, u.ListenBrainzUser)
-		if err != nil {
-			errs = append(errs, fmt.Errorf("%s: %w", u.ListenBrainzUser, err))
-			retryAt = time.Now().Add(retryAfterFailure)
-			continue
-		}
-		for _, patch := range u.Follow {
-			newest, ok := newestOf(lists, patch)
-			if !ok {
+		var lists []listenbrainz.Summary
+		if slices.ContainsFunc(u.Follow, func(p string) bool { return p != DiscoveryType }) {
+			if lists, err = s.opt.ListenBrainz.CreatedFor(ctx, u.ListenBrainzUser); err != nil {
+				errs = append(errs, fmt.Errorf("%s: %w", u.ListenBrainzUser, err))
+				retryAt = time.Now().Add(retryAfterFailure)
 				continue
 			}
-			link := listenbrainz.URL(newest.ID)
-			isCurrent := slices.ContainsFunc(currents, func(c Current) bool {
-				return c.UserID == u.ID && c.Patch == patch && c.Playlist == link
-			})
+		}
+		for _, patch := range u.Follow {
+			var cur Current
+			if i := slices.IndexFunc(currents, func(c Current) bool { return c.UserID == u.ID && c.Patch == patch }); i >= 0 {
+				cur = currents[i]
+			}
+			var link, name string
+			if patch == DiscoveryType {
+				if link, name, err = s.latestMix(ctx, u, cur, s.now()); err != nil {
+					errs = append(errs, fmt.Errorf("%s, %s: %w", u.ListenBrainzUser, patch, err))
+					retryAt = time.Now().Add(retryAfterFailure)
+					continue
+				}
+				if link == "" {
+					slog.Info("nothing to discover: no listens with known artists lately", "user", u.NavidromeUser)
+					continue
+				}
+			} else {
+				newest, ok := newestOf(lists, patch)
+				if !ok {
+					continue
+				}
+				link, name = listenbrainz.URL(newest.ID), newest.Name
+			}
+			isCurrent := cur.Playlist == link
 			if isCurrent && !s.neverGotItsTracks(ctx, link) {
 				if retried, err := s.opt.Jobs.RetryFailedTracks(ctx, link, rerunFailedEvery); err != nil {
 					errs = append(errs, fmt.Errorf("%s, %s: %w", u.ListenBrainzUser, patch, err))
@@ -109,11 +126,11 @@ func (s *Service) Poll(ctx context.Context) error {
 			if isCurrent {
 				continue
 			}
-			if err := s.st.setCurrent(ctx, u.ID, patch, link, newest.Name); err != nil {
+			if err := s.st.setCurrent(ctx, u.ID, patch, link, name); err != nil {
 				errs = append(errs, err)
 				continue
 			}
-			slog.Info("new recommendation playlist", "user", u.NavidromeUser, "type", patch, "name", newest.Name)
+			slog.Info("new recommendation playlist", "user", u.NavidromeUser, "type", patch, "name", name)
 		}
 	}
 	s.mu.Lock()

@@ -42,6 +42,13 @@ test("adding a user sends the labelled fields and the checked playlists", async 
   );
 });
 
+test("weekly discovery can be followed and says where its tracks come from", async () => {
+  render(App);
+  const discovery = await screen.findByRole("checkbox", { name: "Weekly Discovery" });
+  expect(discovery.getAttribute("aria-checked")).toBe("false");
+  expect(screen.getByText(/dredge makes Weekly Discovery itself/)).toBeTruthy();
+});
+
 test("a new user needs a password", async () => {
   const user = userEvent.setup();
   render(App);

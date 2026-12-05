@@ -37,6 +37,7 @@ type Library interface {
 type Deps struct {
 	Spotify      Fetcher
 	ListenBrainz source.ListenBrainzFetcher
+	Mixes        source.MixFetcher // optional: playlists dredge put together for recommendations
 
 	Search   resolve.Searcher
 	Source   download.Source
@@ -486,7 +487,7 @@ func (m *Manager) process(ctx context.Context, j Job) error {
 		if err != nil {
 			return err
 		}
-		col, err := source.Fetchers{Spotify: d.Spotify, ListenBrainz: d.ListenBrainz}.Fetch(ctx, ref)
+		col, err := source.Fetchers{Spotify: d.Spotify, ListenBrainz: d.ListenBrainz, Mixes: d.Mixes}.Fetch(ctx, ref)
 		if err != nil {
 			return err
 		}

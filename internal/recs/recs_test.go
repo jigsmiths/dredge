@@ -10,6 +10,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"golang.org/x/text/unicode/norm"
 
@@ -18,6 +19,7 @@ import (
 	"github.com/jigsmiths/dredge/internal/library"
 	"github.com/jigsmiths/dredge/internal/listenbrainz"
 	"github.com/jigsmiths/dredge/internal/navidrome"
+	"github.com/jigsmiths/dredge/internal/track"
 )
 
 const (
@@ -126,9 +128,67 @@ func (s *fakeSession) UpdatePlaylist(_ context.Context, id, name string, public 
 }
 
 type fakeListenBrainz struct {
+	mu      sync.Mutex
+	lists   map[string][]listenbrainz.Summary
+	err     error
+	listens map[string][]listenbrainz.Listen
+	similar map[string][]listenbrainz.SimilarArtist
+	since   []time.Time
+}
+
+func (f *fakeListenBrainz) Listens(_ context.Context, user string, since time.Time) ([]listenbrainz.Listen, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.since = append(f.since, since)
+	var out []listenbrainz.Listen
+	for _, l := range f.listens[user] {
+		if !l.At.Before(since) {
+			out = append(out, l)
+		}
+	}
+	return out, nil
+}
+
+func (f *fakeListenBrainz) SimilarArtists(_ context.Context, mbid string) ([]listenbrainz.SimilarArtist, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.similar[mbid], nil
+}
+
+type fakeLibrary struct {
 	mu    sync.Mutex
-	lists map[string][]listenbrainz.Summary
-	err   error
+	owned map[string]bool
+}
+
+func (f *fakeLibrary) own(ts ...track.Track) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for _, t := range ts {
+		f.owned[t.Artists[0]+" - "+t.Title] = true
+	}
+}
+
+func (f *fakeLibrary) ByMeta(_ context.Context, title string, artists []string) (string, bool, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	key := artists[0] + " - " + title
+	if f.owned[key] {
+		return "Singles/" + key + ".flac", true, nil
+	}
+	return "", false, nil
+}
+
+type fakeCatalogue struct {
+	mu    sync.Mutex
+	top   map[string][]track.Track
+	asked []string
+}
+
+func (f *fakeCatalogue) ArtistTopTracks(_ context.Context, mbid string) ([]track.Track, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.asked = append(f.asked, mbid)
+	return f.top[mbid], nil
 }
 
 func (f *fakeListenBrainz) CreatedFor(_ context.Context, user string) ([]listenbrainz.Summary, error) {
@@ -150,6 +210,8 @@ type rig struct {
 	root string
 	nd   *fakeNavidrome
 	lb   *fakeListenBrainz
+	cat  *fakeCatalogue
+	lib  *fakeLibrary
 	jobs *jobs.Manager
 	s    *Service
 }
@@ -163,9 +225,11 @@ func newRig(t *testing.T) *rig {
 	t.Cleanup(func() { _ = conn.Close() })
 	r := &rig{t: t, conn: conn, root: t.TempDir(), nd: newNavidrome()}
 	r.lb = &fakeListenBrainz{lists: map[string][]listenbrainz.Summary{"alice-lb": nil, "bob-lb": nil}}
+	r.cat = &fakeCatalogue{top: map[string][]track.Track{}}
+	r.lib = &fakeLibrary{owned: map[string]bool{}}
 	r.jobs = jobs.NewManager(jobs.NewStore(conn), jobs.Deps{})
 	r.s = New(Options{
-		DB: conn, Jobs: r.jobs, Login: r.nd.login, ListenBrainz: r.lb, Secret: "s3cret",
+		DB: conn, Jobs: r.jobs, Login: r.nd.login, ListenBrainz: r.lb, Catalogue: r.cat, Library: r.lib, Secret: "s3cret",
 		Layout: library.Layout{Root: r.root, SinglesDir: "Singles"},
 	})
 	return r

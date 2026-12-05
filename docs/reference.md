@@ -65,11 +65,22 @@ A FLAC qualifies when its length is within 5s, its file name is the title and an
 
 ## Recommendations
 
-Each user on the recommendations page has a Navidrome username and password, a ListenBrainz username and the playlist types to follow. The types are `weekly-exploration`, `weekly-jams` and `daily-jams`. Before it saves a user, dredge logs in to Navidrome and looks the listener up on ListenBrainz, so it refuses a typo. dredge stores the password encrypted and no API returns it. Without `DREDGE_API_KEY` dredge saves no users, because anyone could then change them.
+Each user on the recommendations page has a Navidrome username and password, a ListenBrainz username and the playlist types to follow. The types are `weekly-exploration`, `weekly-jams` and `daily-jams`, which ListenBrainz makes, and `weekly-discovery`, which dredge makes. Before it saves a user, dredge logs in to Navidrome and looks the listener up on ListenBrainz, so it refuses a typo. dredge stores the password encrypted and no API returns it. Without `DREDGE_API_KEY` dredge saves no users, because anyone could then change them.
 
 Every `check_interval`, dredge asks ListenBrainz for the playlists it made for each user and takes the newest of every followed type. The interval is 6h unless you change it on the page. dredge queues a new playlist as a job of its own, like a pasted link. The new playlist replaces the previous one as the user's current playlist. If the job for a current playlist ended with failed tracks, the next check runs that job again.
 
 For each user and type, dredge keeps one public Navidrome playlist, owned by that user and named like `Weekly Exploration (alice)`. Every five minutes dredge sets the playlist to the tracks of the current recommendation that Navidrome has indexed. A track that arrives later from the wanted list joins the playlist on a later round. Starting a Navidrome scan needs an admin, so a new file shows up only after Navidrome's own scan. dredge finds the playlist again by its id, so you can rename it in Navidrome.
+
+### Weekly Discovery
+
+ListenBrainz can go weeks without making new playlists, so dredge can make one itself. Once a week it builds a new `weekly-discovery` playlist for each user who follows it, and needs no key for it:
+
+1. It reads the user's ListenBrainz listens of the last 90 days and takes the 10 artists they played most in the last 30.
+2. It asks ListenBrainz for artists similar to each of those, in turn, and leaves out every artist the user played in the last 90 days. Artists in the user's mixes of the last 4 weeks come last.
+3. For each artist, MusicBrainz gives the artist's Deezer page, so no artist is matched by name. dredge picks one of the artist's second to fifth most played Deezer tracks, more often a better known one. It skips live, remix and other versions, songs the library already has and songs it suggested to the user before.
+4. It stops at 50 tracks, and queues the playlist like a ListenBrainz one.
+
+The picks are the same all week for a user, so a second check that week changes nothing. MusicBrainz answers once a second, so building one takes a minute or two.
 
 ### What dredge removes
 

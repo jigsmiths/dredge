@@ -1,0 +1,6 @@
+[
+ {"artist_mbid": "cb67438a-7f50-4f2b-a6f1-2bb2729fd538", "name": "Air", "comment": "French band", "type": "Group", "gender": null, "score": 4772, "reference_mbid": "1c70a3fc-fa3c-4be1-8b55-c3192db8a884"},
+ {"artist_mbid": "056e4f3e-d505-4dad-8ec1-d04f521cbb56", "name": "Daft Punk", "comment": "French electronic duo", "type": "Group", "gender": null, "score": 4754, "reference_mbid": "1c70a3fc-fa3c-4be1-8b55-c3192db8a884"},
+ {"artist_mbid": "10adbe5e-a2c0-4bf3-8249-2b4cbf6e6ca8", "name": "Massive Attack", "comment": "", "type": "Group", "gender": null, "score": 4664, "reference_mbid": "1c70a3fc-fa3c-4be1-8b55-c3192db8a884"},
+ {"artist_mbid": "8970d868-0723-483b-a75b-51088913d3d4", "name": "Moby", "comment": "electronic musician Richard Melville Hall", "type": "Person", "gender": "Male", "score": 4255, "reference_mbid": "1c70a3fc-fa3c-4be1-8b55-c3192db8a884"}
+]

@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/url"
+	"regexp"
 	"strings"
 
 	"github.com/jigsmiths/dredge/internal/listenbrainz"
@@ -16,7 +17,13 @@ type Service string
 const (
 	Spotify      Service = "spotify"
 	ListenBrainz Service = "listenbrainz"
+	// Mix is a playlist dredge put together itself and stored.
+	Mix Service = "mix"
 )
+
+const mixPrefix = "dredge:mix/"
+
+var mixIDRe = regexp.MustCompile(`^[1-9][0-9]*$`)
 
 type Kind string
 
@@ -41,6 +48,12 @@ type Collection struct {
 
 func Parse(link string) (Ref, error) {
 	link = strings.TrimSpace(link)
+	if id, ok := strings.CutPrefix(link, mixPrefix); ok {
+		if !mixIDRe.MatchString(id) {
+			return Ref{}, fmt.Errorf("invalid mix id %q", id)
+		}
+		return Ref{Mix, Playlist, id}, nil
+	}
 	if listenbrainz.IsLink(link) {
 		id, err := listenbrainz.ParseURL(link)
 		if err != nil {
@@ -59,8 +72,11 @@ func Parse(link string) (Ref, error) {
 }
 
 func (r Ref) Canonical() string {
-	if r.Service == ListenBrainz {
+	switch r.Service {
+	case ListenBrainz:
 		return listenbrainz.URL(r.ID)
+	case Mix:
+		return mixPrefix + r.ID
 	}
 	return "https://open.spotify.com/" + string(r.Kind) + "/" + r.ID
 }
@@ -77,13 +93,24 @@ type ListenBrainzFetcher interface {
 	Playlist(ctx context.Context, id string) (*listenbrainz.Playlist, error)
 }
 
+type MixFetcher interface {
+	Mix(ctx context.Context, id string) (name string, tracks []track.Track, err error)
+}
+
 type Fetchers struct {
 	Spotify      SpotifyFetcher
 	ListenBrainz ListenBrainzFetcher
+	Mixes        MixFetcher
 }
 
 func (f Fetchers) Fetch(ctx context.Context, ref Ref) (*Collection, error) {
 	switch {
+	case ref.Service == Mix && f.Mixes != nil:
+		name, tracks, err := f.Mixes.Mix(ctx, ref.ID)
+		if err != nil {
+			return nil, err
+		}
+		return &Collection{Kind: Playlist, Name: name, Tracks: tracks}, nil
 	case ref.Service == ListenBrainz && f.ListenBrainz != nil:
 		p, err := f.ListenBrainz.Playlist(ctx, ref.ID)
 		if err != nil {
