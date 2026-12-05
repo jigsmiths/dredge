@@ -77,6 +77,27 @@ func TestNormArtist(t *testing.T) {
 	}
 }
 
+func TestIsOtherVersion(t *testing.T) {
+	for title, want := range map[string]bool{
+		"Sexy Boy":                        false,
+		"Live Forever":                    false,
+		"Levels (Radio Edit)":             false,
+		"Starman (2012 Remaster)":         false,
+		"Under Pressure (feat. Bowie)":    false,
+		"Bohemian Rhapsody (Live Aid)":    true,
+		"Save Your Tears (Remix)":         true,
+		"Wonderwall - Acoustic":           true,
+		"Hey Jude [Instrumental Version]": true,
+		"Roar (Karaoke Version)":          true,
+		"Shallow - Live From Coachella":   true,
+		"Midnight City (Extended Mix)":    true,
+	} {
+		if got := IsOtherVersion(title); got != want {
+			t.Errorf("IsOtherVersion(%q) = %v, want %v", title, got, want)
+		}
+	}
+}
+
 func TestNormArtistsSkipsBlanks(t *testing.T) {
 	got := NormArtists([]string{"Heart", " ", "The Who"})
 	want := []string{"heart", "who"}

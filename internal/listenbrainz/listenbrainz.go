@@ -1,6 +1,7 @@
 package listenbrainz
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -9,6 +10,7 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 
@@ -17,11 +19,13 @@ import (
 )
 
 const (
-	defaultAPI  = "https://api.listenbrainz.org"
-	webHost     = "listenbrainz.org"
-	userAgent   = "dredge"
-	maxBody     = 16 << 20
-	maxAttempts = 3
+	defaultAPI   = "https://api.listenbrainz.org"
+	defaultLabs  = "https://labs.api.listenbrainz.org"
+	webHost      = "listenbrainz.org"
+	userAgent    = "dredge"
+	maxBody      = 16 << 20
+	maxAttempts  = 3
+	maxRateReset = time.Minute
 
 	playlistExt     = "https://musicbrainz.org/doc/jspf#playlist"
 	trackExt        = "https://musicbrainz.org/doc/jspf#track"
@@ -66,6 +70,7 @@ type Playlist struct {
 
 type Client struct {
 	api   string
+	labs  string
 	http  *http.Client
 	sleep func(context.Context, time.Duration) error
 }
@@ -77,7 +82,7 @@ func New(api string, hc *http.Client) *Client {
 	if hc == nil {
 		hc = &http.Client{Timeout: 30 * time.Second}
 	}
-	return &Client{api: strings.TrimRight(api, "/"), http: hc, sleep: sleep}
+	return &Client{api: strings.TrimRight(api, "/"), labs: defaultLabs, http: hc, sleep: sleep}
 }
 
 func sleep(ctx context.Context, d time.Duration) error {
@@ -219,9 +224,13 @@ func (c *Client) Playlist(ctx context.Context, id string) (*Playlist, error) {
 }
 
 func (c *Client) get(ctx context.Context, path string, out any) error {
+	return c.do(ctx, http.MethodGet, c.api+path, nil, out)
+}
+
+func (c *Client) do(ctx context.Context, method, u string, body []byte, out any) error {
 	var last error
 	for attempt := 1; ; attempt++ {
-		retry, wait, err := c.try(ctx, path, out)
+		retry, wait, err := c.try(ctx, method, u, body, out)
 		if err == nil {
 			return nil
 		}
@@ -235,12 +244,15 @@ func (c *Client) get(ctx context.Context, path string, out any) error {
 	}
 }
 
-func (c *Client) try(ctx context.Context, path string, out any) (retry bool, wait time.Duration, err error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.api+path, nil)
+func (c *Client) try(ctx context.Context, method, u string, body []byte, out any) (retry bool, wait time.Duration, err error) {
+	req, err := http.NewRequestWithContext(ctx, method, u, bytes.NewReader(body))
 	if err != nil {
 		return false, 0, err
 	}
 	req.Header.Set("User-Agent", userAgent)
+	if body != nil {
+		req.Header.Set("Content-Type", "application/json")
+	}
 	resp, err := c.http.Do(req)
 	if err != nil {
 		return true, time.Second, fmt.Errorf("listenbrainz: %w", err)
@@ -249,6 +261,8 @@ func (c *Client) try(ctx context.Context, path string, out any) (retry bool, wai
 	switch {
 	case resp.StatusCode == http.StatusNotFound:
 		return false, 0, errNotFound
+	case resp.StatusCode == http.StatusTooManyRequests:
+		return true, max(resetIn(resp), httpretry.Wait(resp, time.Second)), fmt.Errorf("listenbrainz: status %d", resp.StatusCode)
 	case httpretry.Transient(resp.StatusCode):
 		return true, httpretry.Wait(resp, time.Second), fmt.Errorf("listenbrainz: status %d", resp.StatusCode)
 	case resp.StatusCode != http.StatusOK:
@@ -257,5 +271,18 @@ func (c *Client) try(ctx context.Context, path string, out any) (retry bool, wai
 	if err := json.NewDecoder(io.LimitReader(resp.Body, maxBody)).Decode(out); err != nil {
 		return false, 0, fmt.Errorf("listenbrainz: reading the reply: %w", err)
 	}
+	if resp.Header.Get("X-RateLimit-Remaining") == "0" {
+		if err := c.sleep(ctx, resetIn(resp)); err != nil {
+			return false, 0, err
+		}
+	}
 	return false, 0, nil
+}
+
+func resetIn(resp *http.Response) time.Duration {
+	n, err := strconv.Atoi(resp.Header.Get("X-RateLimit-Reset-In"))
+	if err != nil || n < 0 {
+		return 0
+	}
+	return min(time.Duration(n)*time.Second, maxRateReset)
 }

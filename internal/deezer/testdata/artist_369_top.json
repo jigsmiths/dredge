@@ -1,0 +1,14 @@
+{
+ "data": [
+  {"id": 3148104, "readable": true, "title": "Sexy Boy", "title_short": "Sexy Boy", "duration": 298, "rank": 763581, "explicit_lyrics": false,
+   "contributors": [{"id": 369, "name": "Air", "role": "Main"}], "artist": {"id": 369, "name": "Air"}, "album": {"id": 302924, "title": "Moon Safari"}, "type": "track"},
+  {"id": 3148103, "readable": true, "title": "La femme d'argent", "title_short": "La femme d'argent", "duration": 426, "rank": 677145, "explicit_lyrics": false,
+   "contributors": [{"id": 369, "name": "Air", "role": "Main"}], "artist": {"id": 369, "name": "Air"}, "album": {"id": 302924, "title": "Moon Safari"}, "type": "track"},
+  {"id": 3369080, "readable": true, "title": "Alone in Kyoto", "title_short": "Alone in Kyoto", "duration": 291, "rank": 605512, "explicit_lyrics": false,
+   "contributors": [{"id": 369, "name": "Air", "role": "Main"}], "artist": {"id": 369, "name": "Air"}, "album": {"id": 320430, "title": "Talkie Walkie"}, "type": "track"},
+  {"id": 3148107, "readable": true, "title": "Talisman", "title_short": "Talisman", "duration": 256, "rank": 551734, "explicit_lyrics": false,
+   "contributors": [{"id": 369, "name": "Air", "role": "Main"}], "artist": {"id": 369, "name": "Air"}, "album": {"id": 302924, "title": "Moon Safari"}, "type": "track"}
+ ],
+ "total": 68,
+ "next": "https://api.deezer.com/artist/369/top?limit=4&index=4"
+}

@@ -6,7 +6,7 @@ dredge downloads singles, albums and Spotify or ListenBrainz playlists as tagged
 
 - Skips what the library already has and never overwrites a file.
 - Keeps a wanted list for tracks the catalogue lacks, and can look for them on Soulseek through [slskd](https://github.com/slskd/slskd).
-- Follows each Navidrome user's ListenBrainz recommendation playlists and removes the tracks nobody kept.
+- Follows each Navidrome user's ListenBrainz recommendation playlists, or makes a weekly one itself, and removes the tracks nobody kept.
 
 Spotify and Monochrome are unofficial APIs and can change without notice.
 

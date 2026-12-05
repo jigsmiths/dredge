@@ -1,0 +1,13 @@
+{
+ "id": "cb67438a-7f50-4f2b-a6f1-2bb2729fd538",
+ "name": "Air",
+ "sort-name": "Air",
+ "type": "Group",
+ "relations": [
+  {"type": "free streaming", "type-id": "769085a1-c2f7-4c24-a532-2375a77693bd", "ended": false, "url": {"id": "86882e15-1902-492f-a4f2-71c26dcf6fbd", "resource": "https://open.spotify.com/artist/1P6U1dCeHxPui5pIrGmndZ"}},
+  {"type": "free streaming", "type-id": "769085a1-c2f7-4c24-a532-2375a77693bd", "ended": false, "url": {"resource": "https://www.deezer.com/artist/369", "id": "fcfb73fb-67aa-4124-b901-982d5f7c0eef"}},
+  {"type": "free streaming", "type-id": "769085a1-c2f7-4c24-a532-2375a77693bd", "ended": false, "url": {"id": "a6cdc70a-b2e5-46ad-a581-d5f5cd28d181", "resource": "https://www.deezer.com/artist/5102926"}},
+  {"type": "free streaming", "type-id": "769085a1-c2f7-4c24-a532-2375a77693bd", "ended": true, "url": {"id": "00000000-0000-0000-0000-000000000001", "resource": "https://www.deezer.com/artist/1"}},
+  {"type": "wikidata", "type-id": "689870a4-a1e4-4912-b17f-7b2664215698", "ended": false, "url": {"resource": "https://www.wikidata.org/wiki/Q318452", "id": "7de65c0a-0dae-4bdc-86ad-9862b4bb17fb"}}
+ ]
+}

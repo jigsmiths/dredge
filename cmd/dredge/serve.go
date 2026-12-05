@@ -11,6 +11,7 @@ import (
 	"github.com/jigsmiths/dredge/internal/deezer"
 	"github.com/jigsmiths/dredge/internal/jobs"
 	"github.com/jigsmiths/dredge/internal/library"
+	"github.com/jigsmiths/dredge/internal/musicbrainz"
 	"github.com/jigsmiths/dredge/internal/navidrome"
 	"github.com/jigsmiths/dredge/internal/recs"
 	"github.com/jigsmiths/dredge/internal/server"
@@ -56,9 +57,10 @@ func serve(ctx context.Context, e *env) error {
 	defer d.close()
 
 	layout := library.Layout{Root: cfg.MusicDir, SinglesDir: cfg.SinglesDir}
+	dz := deezer.New("", nil)
 	deps := jobs.Deps{
-		Spotify: d.spotify, ListenBrainz: d.listenbrainz, Search: d.search, Source: d.source, Library: d.index, Details: d.details,
-		Lookup: deezer.New("", nil),
+		Spotify: d.spotify, ListenBrainz: d.listenbrainz, Mixes: recs.Mixes{DB: d.conn}, Search: d.search, Source: d.source, Library: d.index, Details: d.details,
+		Lookup: dz,
 		Layout: layout, Workers: cfg.Workers, Jobs: cfg.Jobs, WantEvery: cfg.WantEvery,
 	}
 	switch on, partly := cfg.Soulseek(); {
@@ -81,6 +83,7 @@ func serve(ctx context.Context, e *env) error {
 
 	recOpt := recs.Options{
 		DB: d.conn, Jobs: mgr, ListenBrainz: d.listeners, Secret: cfg.SecretKey, NoAPIKey: cfg.APIKey == "", Layout: layout,
+		Catalogue: artistTracks{links: musicbrainz.New("", nil), tops: dz}, Library: d.index,
 	}
 	if cfg.NavidromeURL != "" {
 		nd := navidrome.New(cfg.NavidromeURL, nil)

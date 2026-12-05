@@ -5,10 +5,12 @@ package deezer
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"time"
 
@@ -23,7 +25,11 @@ const (
 	maxPage        = 4 << 20
 	requestTimeout = 15 * time.Second
 	searchLimit    = 25
+	topLimit       = 10
+	codeNoData     = 800
 )
+
+var errNoData = errors.New("deezer: no data")
 
 type Client struct {
 	api     string
@@ -55,10 +61,15 @@ func sleep(ctx context.Context, d time.Duration) error {
 }
 
 type result struct {
-	Title    string `json:"title"`
-	ISRC     string `json:"isrc"`
-	Duration int    `json:"duration"` // seconds
-	Artist   struct {
+	ID           int64  `json:"id"`
+	Title        string `json:"title"`
+	ISRC         string `json:"isrc"`
+	Duration     int    `json:"duration"` // seconds
+	Readable     bool   `json:"readable"`
+	Contributors []struct {
+		Name string `json:"name"`
+	} `json:"contributors"`
+	Artist struct {
 		Name string `json:"name"`
 	} `json:"artist"`
 	Album struct {
@@ -106,7 +117,40 @@ func (c *Client) Lookup(ctx context.Context, t track.Track) (track.Track, bool, 
 }
 
 func (c *Client) search(ctx context.Context, q string) ([]result, error) {
-	u := fmt.Sprintf("%s/search?q=%s&limit=%d", c.api, url.QueryEscape(q), searchLimit)
+	return c.list(ctx, fmt.Sprintf("%s/search?q=%s&limit=%d", c.api, url.QueryEscape(q), searchLimit))
+}
+
+// TopTracks returns the artist's most played tracks, most played first. An
+// artist Deezer does not have has none.
+func (c *Client) TopTracks(ctx context.Context, artistID string) ([]track.Track, error) {
+	rs, err := c.list(ctx, fmt.Sprintf("%s/artist/%s/top?limit=%d", c.api, url.PathEscape(artistID), topLimit))
+	if errors.Is(err, errNoData) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	out := make([]track.Track, 0, len(rs))
+	for _, r := range rs {
+		if !r.Readable {
+			continue
+		}
+		var artists []string
+		for _, a := range r.Contributors {
+			artists = append(artists, a.Name)
+		}
+		if len(artists) == 0 {
+			artists = []string{r.Artist.Name}
+		}
+		out = append(out, track.Track{
+			Title: r.Title, Artists: artists, Album: r.Album.Title, DurationMS: r.Duration * 1000,
+			ISRC: strings.ToUpper(strings.TrimSpace(r.ISRC)), SourceID: "deezer:" + strconv.FormatInt(r.ID, 10),
+		})
+	}
+	return out, nil
+}
+
+func (c *Client) list(ctx context.Context, u string) ([]result, error) {
 	var lastErr error
 	var wait time.Duration
 	for attempt := 1; attempt <= maxAttempts; attempt++ {
@@ -126,6 +170,8 @@ func (c *Client) search(ctx context.Context, q string) ([]result, error) {
 			return p.Data, nil
 		case status == http.StatusOK && p.Error.Code == 4: // quota exceeded: Deezer allows 50 requests per 5s
 			lastErr = fmt.Errorf("deezer: %s", p.Error.Message)
+		case status == http.StatusOK && p.Error.Code == codeNoData:
+			return nil, errNoData
 		case status == http.StatusOK:
 			return nil, fmt.Errorf("deezer: %s", p.Error.Message)
 		case httpretry.Transient(status):

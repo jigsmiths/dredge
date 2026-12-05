@@ -120,7 +120,7 @@
 </script>
 
 <p class="muted intro">
-  Each user below gets the playlists ListenBrainz makes for them, copied into a public Navidrome playlist of their own.
+  Each user below gets the playlists they follow, copied into a public Navidrome playlist of their own.
 </p>
 {#if error}<p class="error">{error}</p>{/if}
 {#if saved}<p class="ok" role="status">{saved}</p>{/if}
@@ -222,6 +222,10 @@
           </label>
         {/each}
       </CheckboxGroup>
+      <FieldDescription>
+        ListenBrainz makes the others. dredge makes Weekly Discovery itself each week: one song each by about 50 artists
+        like the ones you played this month, leaving out artists you played lately and songs it suggested before.
+      </FieldDescription>
     </FieldSet>
     <div class="actions">
       <Button type="submit" data-variant="solid" disabled={busy || !!cfg.ready} focusableWhenDisabled>
