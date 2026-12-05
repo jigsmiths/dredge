@@ -447,11 +447,15 @@ func (c *Client) Download(ctx context.Context, t Track, w io.Writer) (int64, err
 	body := &stallReader{r: resp.Body, timer: timer, d: c.stall}
 
 	br := bufio.NewReader(body)
-	if magic, err := br.Peek(4); err != nil || !bytes.Equal(magic, []byte("fLaC")) {
-		if head, _ := br.Peek(8); len(head) == 8 && bytes.Equal(head[4:], []byte("ftyp")) {
+	head, err := br.Peek(8)
+	if len(head) < 4 {
+		return 0, causeOr(ctx, fmt.Errorf("monochrome: download ended before any audio: %w", err))
+	}
+	if !bytes.Equal(head[:4], []byte("fLaC")) {
+		if len(head) == 8 && bytes.Equal(head[4:], []byte("ftyp")) {
 			return 0, ErrLossyOnly
 		}
-		return 0, causeOr(ctx, errors.New("monochrome: download is not a FLAC file"))
+		return 0, causeOr(ctx, fmt.Errorf("monochrome: download is not a FLAC file, it starts %q", head))
 	}
 	total := resp.ContentLength
 	_, counting := ctx.Value(progressKey{}).(func(done, total int64))

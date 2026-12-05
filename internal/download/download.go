@@ -365,9 +365,9 @@ func fetch(ctx context.Context, src Source, mono monochrome.Track, dir string, t
 		if errors.As(err, &rl) && limited < maxRateWaits {
 			limited++
 			d := opt.rateWait(limited, rl.RetryAfter)
+			cool.extend(d)
 			slog.Warn("rate limited, downloads pause", "track", mono.ID, "for", d)
 			note(fmt.Sprintf("rate limited, waiting %s", d), true)
-			cool.extend(d)
 			continue
 		}
 		var down *monochrome.Unavailable
