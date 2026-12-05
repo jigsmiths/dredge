@@ -618,7 +618,7 @@ func (m *Manager) record(ctx context.Context, j Job, items []resolve.Item, resul
 			m.placed(ctx, key, path, j.Origin, fresh)
 		}
 	}
-	if fromLink && j.Origin == Recommendation {
+	if fromLink && (j.Origin == Recommendation || writesM3U(j.URL)) {
 		if err := m.ReplaceMembersKeepingPaths(ctx, j.URL, members); err != nil {
 			slog.Error("recording a playlist's tracks", "job", j.ID, "err", err)
 		}
@@ -637,12 +637,48 @@ func (m *Manager) placed(ctx context.Context, key, path string, origin Origin, f
 	case origin == Requested:
 		err = m.Keep(ctx, path)
 	}
+	var filled []string
 	if err == nil && key != "" {
-		err = m.FillMembers(ctx, key, path)
+		filled, err = m.FillMembers(ctx, key, path)
 	}
 	if err != nil {
 		slog.Error("recording a placed track", "path", path, "err", err)
 	}
+	for _, playlist := range filled {
+		if !writesM3U(playlist) {
+			continue
+		}
+		if err := m.rewriteM3U(ctx, playlist); err != nil {
+			slog.Error("adding a found track to a playlist", "playlist", playlist, "err", err)
+		}
+	}
+}
+
+func writesM3U(link string) bool {
+	ref, err := source.Parse(link)
+	return err == nil && ref.WantsM3U()
+}
+
+func (m *Manager) rewriteM3U(ctx context.Context, playlist string) error {
+	ref, err := source.Parse(playlist)
+	if err != nil {
+		return err
+	}
+	j, err := m.latest(ctx, playlist)
+	if err != nil {
+		return err
+	}
+	members, err := m.Members(ctx, playlist)
+	if err != nil {
+		return err
+	}
+	var paths []string
+	for _, mb := range members {
+		if mb.Path != "" {
+			paths = append(paths, filepath.Join(m.deps.Layout.Root, filepath.FromSlash(mb.Path)))
+		}
+	}
+	return library.WriteM3U(m.deps.Layout.PlaylistPath(j.Name, ref.ID), paths)
 }
 
 // trackStatus is how a download result shows on its track row. A failure that

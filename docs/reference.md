@@ -8,7 +8,7 @@ dredge uses a layout that Navidrome, Lidarr and similar tools understand, so it 
 
 - Playlist and single tracks go to `Singles/Artist/Title.flac`.
 - Albums go to `Artist/Album/01 Title.flac`.
-- A Spotify playlist also gets `Singles/<name> (Spotify <id>).m3u` with relative paths, which Navidrome imports. Rerunning updates it. A ListenBrainz playlist gets no file. dredge files its tracks as singles.
+- A Spotify playlist also gets `Singles/<name> (Spotify <id>).m3u` with relative paths, which Navidrome imports. Rerunning updates it, and so does a wanted track from the playlist that is found later. A ListenBrainz playlist gets no file. dredge files its tracks as singles.
 - `scan` reads FLAC, MP3, M4A and Ogg tags into a SQLite index of ISRC, title and artists. It indexes Opus files and untagged files under `Singles/` from their path. It skips hidden folders.
 - A track counts as already there when an ISRC matches, or the title and an artist match. Live and remix versions count as different tracks.
 
