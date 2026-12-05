@@ -92,6 +92,10 @@ clean:
     @go clean
     @echo "Clean complete"
 
+# Release everything merged since the last tag; `just release true` publishes the latest tag again
+release republish="false":
+    gh workflow run release.yml --ref main -f republish={{republish}}
+
 # Show current version and what the next version would be based on conventional commits
 # Requires: go install github.com/caarlos0/svu/v3@v3.4.4
 version:
