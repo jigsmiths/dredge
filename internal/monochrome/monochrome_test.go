@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -395,6 +396,29 @@ func TestDownloadRejectsAnythingThatIsNotFLAC(t *testing.T) {
 	}
 	if buf.Len() != 0 {
 		t.Errorf("wrote %d bytes of a rejected download", buf.Len())
+	}
+}
+
+func TestDownloadNamesWhatCameBackInsteadOfFLAC(t *testing.T) {
+	f := newFake(t)
+	f.track = func(w http.ResponseWriter, r *http.Request) { _, _ = fmt.Fprint(w, "<!DOCTYPE html>") }
+	_, err := f.client().Download(context.Background(), Track{ID: "1"}, &bytes.Buffer{})
+	if err == nil || !strings.Contains(err.Error(), `"<!DOCTYP"`) {
+		t.Fatalf("err = %v, want one quoting the first bytes", err)
+	}
+}
+
+func TestDownloadCutOffBeforeAnyBytesIsNotCalledNotFLAC(t *testing.T) {
+	f := newFake(t)
+	f.track = func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Length", strconv.Itoa(len(flacBytes)))
+		w.WriteHeader(http.StatusOK)
+		w.(http.Flusher).Flush()
+		panic(http.ErrAbortHandler)
+	}
+	_, err := f.client().Download(context.Background(), Track{ID: "1"}, &bytes.Buffer{})
+	if err == nil || strings.Contains(err.Error(), "not a FLAC") {
+		t.Fatalf("err = %v, want the read error, not a verdict on bytes that never came", err)
 	}
 }
 
