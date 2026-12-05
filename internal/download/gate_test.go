@@ -46,12 +46,21 @@ func TestARateLimitInOneRunHoldsBackAnotherOnTheSameGate(t *testing.T) {
 	go func() {
 		defer wg.Done()
 		<-limited
+		for !cooling(&g) {
+			time.Sleep(time.Millisecond)
+		}
 		g.Run(context.Background(), []resolve.Item{need("b", "B", "Y")}, second, &fakeRecorder{}, opt)
 	}()
 	wg.Wait()
 	if gap := otherAt.Sub(limitedAt); gap < pause-50*time.Millisecond {
 		t.Errorf("the other run downloaded %v after the limit, want it to wait about %v", gap, pause)
 	}
+}
+
+func cooling(g *Gate) bool {
+	g.cool.mu.Lock()
+	defer g.cool.mu.Unlock()
+	return !g.cool.until.IsZero()
 }
 
 func TestTwoRunsOnTheSameGateNeverBothPlaceOneFile(t *testing.T) {
