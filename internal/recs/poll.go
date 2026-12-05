@@ -68,6 +68,9 @@ func (s *Service) pollDue(ctx context.Context, now time.Time) bool {
 }
 
 func (s *Service) Poll(ctx context.Context) error {
+	s.mu.Lock()
+	s.force = false
+	s.mu.Unlock()
 	users, err := s.st.users(ctx)
 	if err != nil {
 		return err
@@ -136,7 +139,7 @@ func (s *Service) Poll(ctx context.Context) error {
 		}
 	}
 	s.mu.Lock()
-	s.force, s.retryAt = false, retryAt
+	s.retryAt = retryAt
 	s.songIDByPath = map[string]string{}
 	s.mu.Unlock()
 	if err := s.st.setMeta(ctx, checkedAt, strconv.FormatInt(time.Now().Unix(), 10)); err != nil {
