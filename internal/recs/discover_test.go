@@ -86,20 +86,20 @@ func (r *rig) tasteWithOneChoicePerArtist(user string) {
 		"mbid-Other": similar("New", "by name only", "Third"),
 	}
 	r.cat.top = map[string][]track.Track{
-		"mbid-New":       {song("New", "One", 200), song("New", "One (Remastered)", 201), song("New", "Two (Live)", 180), song("New", "Three", 190)},
-		"mbid-Forgotten": {song("Forgotten", "Hit", 200), song("Forgotten", "Back", 0), song("Forgotten", "Again", 240)},
+		"mbid-New":       {song("New", "One", 190), song("New", "One (Remastered)", 201), song("New", "Two (Live)", 180)},
+		"mbid-Forgotten": {song("Forgotten", "Hit (Live)", 200), song("Forgotten", "Back", 0), song("Forgotten", "Again", 240)},
 		"mbid-Third":     {song("Third", "Only", 210)},
 		"mbid-Also New":  songs("Also New", "Hit", "Song A", "Song B", "Song C", "Song D", "Song E"),
 	}
-	r.lib.own(song("Also New", "Song A", 200), song("Also New", "Song B", 200), song("Also New", "Song D", 200), song("Also New", "Song E", 200))
+	r.lib.own(song("Also New", "Hit", 200), song("Also New", "Song A", 200), song("Also New", "Song B", 200), song("Also New", "Song D", 200), song("Also New", "Song E", 200))
 }
 
-func TestDiscoverTakesOneLesserKnownTrackOfEachArtistTheListenerHasNotHeardLately(t *testing.T) {
+func TestDiscoverTakesOneTrackOfEachArtistTheListenerHasNotHeardLately(t *testing.T) {
 	r := newRig(t)
 	u := r.discoveryUser("alice")
 	r.tasteWithOneChoicePerArtist("alice-lb")
 	got := r.discover(u, saturday)
-	want := []string{"New - Three", "Forgotten - Again", "Also New - Song C"}
+	want := []string{"New - One", "Forgotten - Again", "Third - Only", "Also New - Song C"}
 	if !reflect.DeepEqual(titles(got), want) {
 		t.Errorf("tracks = %q\nwant %q", titles(got), want)
 	}
@@ -160,7 +160,7 @@ func TestDiscoverWithoutListensFindsNothing(t *testing.T) {
 	}
 }
 
-func TestPickFromSkipsTheBestKnownTrackAndLeansToTheNextOnes(t *testing.T) {
+func TestPickFromLeansToTheBestKnownOfTheTopFive(t *testing.T) {
 	top := songs("A", "Hit", "Two", "Three", "Four", "Five", "Six")
 	seen := map[string]int{}
 	for seed := range uint64(400) {
@@ -170,10 +170,10 @@ func TestPickFromSkipsTheBestKnownTrackAndLeansToTheNextOnes(t *testing.T) {
 		}
 		seen[t2.Title]++
 	}
-	if seen["Hit"] > 0 || seen["Six"] > 0 {
-		t.Errorf("picked %v; want only the second to fifth best known", seen)
+	if seen["Six"] > 0 {
+		t.Errorf("picked %v; want only the five best known", seen)
 	}
-	if seen["Two"] <= seen["Three"] || seen["Three"] <= seen["Four"] || seen["Four"] <= seen["Five"] || seen["Five"] == 0 {
+	if seen["Hit"] <= seen["Two"] || seen["Two"] <= seen["Three"] || seen["Three"] <= seen["Four"] || seen["Four"] <= seen["Five"] || seen["Five"] == 0 {
 		t.Errorf("picked %v; want each next one less often", seen)
 	}
 }
@@ -197,7 +197,7 @@ func TestPollBuildsAWeeklyDiscoveryAndKeepsItForAWeek(t *testing.T) {
 		t.Errorf("current = %+v", cs)
 	}
 	name, tracks, err := (Mixes{r.conn}).Mix(context.Background(), "1")
-	if err != nil || name != cs[0].Name || !reflect.DeepEqual(tracks[0], song("New", "Three", 190)) || len(tracks) != 3 {
+	if err != nil || name != cs[0].Name || !reflect.DeepEqual(tracks[0], song("New", "One", 190)) || len(tracks) != 4 {
 		t.Errorf("mix 1 = %q, %+v, %v", name, tracks, err)
 	}
 

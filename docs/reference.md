@@ -77,7 +77,7 @@ ListenBrainz can go weeks without making new playlists, so dredge can make one i
 
 1. It reads the user's ListenBrainz listens of the last 90 days and takes the 10 artists they played most in the last 30.
 2. It asks ListenBrainz for artists similar to each of those, in turn, and leaves out every artist the user played in the last 90 days. Artists in the user's mixes of the last 4 weeks come last.
-3. For each artist, MusicBrainz gives the artist's Deezer page, so no artist is matched by name. dredge picks one of the artist's second to fifth most played Deezer tracks, more often a better known one. It skips live, remix and other versions, songs the library already has and songs it suggested to the user before.
+3. For each artist, MusicBrainz gives the artist's Deezer page, so no artist is matched by name. dredge picks one of the artist's five most played Deezer tracks, more often a better known one. It skips live, remix and other versions, songs the library already has and songs it suggested to the user before.
 4. It stops at 50 tracks, and queues the playlist like a ListenBrainz one.
 
 The picks are the same all week for a user, so a second check that week changes nothing. MusicBrainz answers once a second, so building one takes a minute or two.

@@ -10,7 +10,7 @@ import (
 func TestAUserGetsAWeeklyDiscoveryWhenListenBrainzMakesNoPlaylists(t *testing.T) {
 	w := newWorld(t)
 	air, moby, daft := song("Air", "Sexy Boy"), song("Moby", "Porcelain"), song("Daft Punk", "Digital Love")
-	w.cat.stockAsTopTracks(song("Air", "La femme d'argent"), air, song("Moby", "Natural Blues"), moby, song("Daft Punk", "One More Time"), daft)
+	w.cat.stockAsTopTracks(air, moby, daft)
 	w.lb.plays("alice-lb", time.Now().Add(-48*time.Hour), "Royksopp", "Royksopp", "Daft Punk")
 	w.lb.alike("Royksopp", "Air", "Daft Punk", "Moby")
 

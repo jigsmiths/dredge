@@ -20,8 +20,7 @@ const (
 	recentArtistDays = 28
 	seedArtists      = 10
 	mixSize          = 50
-	skippedTopHits   = 1
-	choicesPerArtist = 4
+	choicesPerArtist = 5
 	mixEvery         = 7 * 24 * time.Hour
 	// MusicBrainz answers once a second, so this bounds a mix to a few minutes
 	maxArtistLookups = 150
@@ -162,22 +161,17 @@ func (s *Service) pickTracks(ctx context.Context, artists []string, suggested ma
 }
 
 func pickFrom(top []track.Track, known func(track.Track) bool, rng *rand.Rand) (track.Track, bool) {
-	if len(top) <= skippedTopHits {
-		return track.Track{}, false
-	}
-	hits := map[string]bool{}
-	for _, t := range top[:skippedTopHits] {
-		hits[track.NormTitle(t.Title)] = true
-	}
 	var choices []track.Track
-	for _, t := range top[skippedTopHits:] {
+	titles := map[string]bool{}
+	for _, t := range top {
 		if len(choices) == choicesPerArtist {
 			break
 		}
-		if t.Title == "" || len(t.Artists) == 0 || t.DurationMS <= 0 || hits[track.NormTitle(t.Title)] ||
+		if t.Title == "" || len(t.Artists) == 0 || t.DurationMS <= 0 || titles[track.NormTitle(t.Title)] ||
 			track.IsOtherVersion(t.Title) || known(t) {
 			continue
 		}
+		titles[track.NormTitle(t.Title)] = true
 		choices = append(choices, t)
 	}
 	if len(choices) == 0 {
