@@ -4,10 +4,12 @@ import (
 	"bytes"
 	"context"
 	"encoding/binary"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/jigsmiths/dredge/internal/db"
 	"github.com/jigsmiths/dredge/internal/flacmeta"
@@ -454,6 +456,39 @@ func TestScanDoesNotGuessFromPathsOutsideTheSinglesFolder(t *testing.T) {
 	st, err := x.Scan(context.Background(), Layout{Root: root, SinglesDir: "Singles"})
 	if err != nil || st.Unreadable != 1 || st.Indexed != 0 {
 		t.Errorf("stats = %+v, %v; want the file reported unreadable", st, err)
+	}
+}
+
+func TestScanRemovesOnlyDredgesOwnLongAbandonedPartFiles(t *testing.T) {
+	x := newIndex(t)
+	root := t.TempDir()
+	long := time.Now().Add(-2 * time.Hour)
+	files := map[string]time.Time{
+		"Singles/A/.dredge-old.part":   long,
+		"Singles/A/.dredge-fresh.part": time.Now(),
+		"Singles/A/notdredge.part":     long,
+		"Singles/A/.dredge-old.flac":   long,
+		".hidden/.dredge-old.part":     long,
+	}
+	for name, at := range files {
+		p := filepath.Join(root, filepath.FromSlash(name))
+		_ = os.MkdirAll(filepath.Dir(p), 0o755)
+		if err := os.WriteFile(p, []byte("x"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chtimes(p, at, at); err != nil {
+			t.Fatal(err)
+		}
+	}
+	st, err := x.Scan(context.Background(), Layout{Root: root, SinglesDir: "Singles"})
+	if err != nil || st.RemovedParts != 1 {
+		t.Errorf("stats = %+v, %v; want one part file removed", st, err)
+	}
+	for name := range files {
+		_, err := os.Stat(filepath.Join(root, filepath.FromSlash(name)))
+		if gone := errors.Is(err, os.ErrNotExist); gone != (name == "Singles/A/.dredge-old.part") {
+			t.Errorf("%s gone = %v", name, gone)
+		}
 	}
 }
 

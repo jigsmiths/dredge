@@ -396,7 +396,7 @@ func fetch(ctx context.Context, src Source, mono monochrome.Track, dir string, t
 var errWrongLength = errors.New("the file is not the recording that was matched")
 
 func fetchOnce(ctx context.Context, src Source, mono monochrome.Track, dir string, tags flacmeta.Tags, wantMS int) (name string, err error) {
-	tmp, err := os.CreateTemp(dir, ".dredge-*.part")
+	tmp, err := os.CreateTemp(dir, library.PartPattern)
 	if err != nil {
 		return "", err
 	}

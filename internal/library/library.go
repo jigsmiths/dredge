@@ -8,10 +8,12 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"regexp"
 	"strings"
+	"time"
 
 	"github.com/dhowden/tag"
 
@@ -113,7 +115,7 @@ func WriteM3U(path string, tracks []string) (err error) {
 		}
 		b.WriteString(filepath.ToSlash(rel) + "\n")
 	}
-	tmp, err := os.CreateTemp(dir, ".dredge-*.part")
+	tmp, err := os.CreateTemp(dir, PartPattern)
 	if err != nil {
 		return err
 	}
@@ -266,11 +268,35 @@ func (x *Index) ByMeta(ctx context.Context, title string, artists []string) (str
 }
 
 type ScanStats struct {
-	Files      int // audio files seen
-	Indexed    int // new or changed
-	Unchanged  int
-	Removed    int // in the index but no longer on disk
-	Unreadable int // tags could not be read
+	Files        int // audio files seen
+	Indexed      int // new or changed
+	Unchanged    int
+	Removed      int // in the index but no longer on disk
+	Unreadable   int // tags could not be read
+	RemovedParts int
+}
+
+// PartPattern names the files dredge writes before renaming them into place.
+// Scan removes the ones a crash left behind.
+const PartPattern = ".dredge-*.part"
+
+// a live download writes all the time, and a stalled one gives up within minutes
+const abandonedAfter = time.Hour
+
+func isPartFile(name string) bool {
+	ok, _ := filepath.Match(PartPattern, name)
+	return ok
+}
+
+func removeIfAbandoned(path string, d fs.DirEntry) (bool, error) {
+	if !d.Type().IsRegular() {
+		return false, nil
+	}
+	info, err := d.Info()
+	if err != nil || time.Since(info.ModTime()) < abandonedAfter {
+		return false, nil
+	}
+	return true, os.Remove(path)
 }
 
 var audioExts = map[string]bool{".flac": true, ".mp3": true, ".m4a": true, ".ogg": true, ".opus": true}
@@ -346,6 +372,15 @@ func (x *Index) Scan(ctx context.Context, l Layout) (ScanStats, error) {
 		if d.IsDir() {
 			if path != root && strings.HasPrefix(d.Name(), ".") {
 				return filepath.SkipDir
+			}
+			return nil
+		}
+		if isPartFile(d.Name()) {
+			if removed, err := removeIfAbandoned(path, d); err != nil {
+				slog.Warn("removing an abandoned part file", "path", path, "err", err)
+			} else if removed {
+				slog.Info("removed an abandoned part file", "path", path)
+				st.RemovedParts++
 			}
 			return nil
 		}
