@@ -3,6 +3,7 @@ package download
 import (
 	"context"
 	"io"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -15,52 +16,31 @@ func TestARateLimitInOneRunHoldsBackAnotherOnTheSameGate(t *testing.T) {
 	opt, _ := setup(t)
 	const pause = 300 * time.Millisecond
 	opt.RateWait = func(int, time.Duration) time.Duration { return pause }
-	var mu sync.Mutex
 	var limitedAt, otherAt time.Time
-	limited := make(chan struct{})
 	first := &fakeSource{stocked: map[string]bool{"a": true}, body: func(w io.Writer) error {
-		mu.Lock()
-		defer mu.Unlock()
 		if limitedAt.IsZero() {
 			limitedAt = time.Now()
-			close(limited)
 			return &monochrome.RateLimited{}
 		}
 		_, err := w.Write(flacFile())
 		return err
 	}}
 	second := &fakeSource{stocked: map[string]bool{"b": true}, body: func(w io.Writer) error {
-		mu.Lock()
 		otherAt = time.Now()
-		mu.Unlock()
 		_, err := w.Write(flacFile())
 		return err
 	}}
 	var g Gate
-	var wg sync.WaitGroup
-	wg.Add(2)
-	go func() {
-		defer wg.Done()
-		g.Run(context.Background(), []resolve.Item{need("a", "A", "X")}, first, &fakeRecorder{}, opt)
-	}()
-	go func() {
-		defer wg.Done()
-		<-limited
-		for !cooling(&g) {
-			time.Sleep(time.Millisecond)
+	other := opt
+	opt.Event = func(e Event) {
+		if strings.HasPrefix(e.Msg, "rate limited") {
+			g.Run(context.Background(), []resolve.Item{need("b", "B", "Y")}, second, &fakeRecorder{}, other)
 		}
-		g.Run(context.Background(), []resolve.Item{need("b", "B", "Y")}, second, &fakeRecorder{}, opt)
-	}()
-	wg.Wait()
-	if gap := otherAt.Sub(limitedAt); gap < pause-50*time.Millisecond {
-		t.Errorf("the other run downloaded %v after the limit, want it to wait about %v", gap, pause)
 	}
-}
-
-func cooling(g *Gate) bool {
-	g.cool.mu.Lock()
-	defer g.cool.mu.Unlock()
-	return !g.cool.until.IsZero()
+	g.Run(context.Background(), []resolve.Item{need("a", "A", "X")}, first, &fakeRecorder{}, opt)
+	if gap := otherAt.Sub(limitedAt); gap < pause-50*time.Millisecond {
+		t.Errorf("a run started on the rate limit's event downloaded %v after the limit, want it to wait about %v", gap, pause)
+	}
 }
 
 func TestTwoRunsOnTheSameGateNeverBothPlaceOneFile(t *testing.T) {

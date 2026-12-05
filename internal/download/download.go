@@ -365,9 +365,9 @@ func fetch(ctx context.Context, src Source, mono monochrome.Track, dir string, t
 		if errors.As(err, &rl) && limited < maxRateWaits {
 			limited++
 			d := opt.rateWait(limited, rl.RetryAfter)
+			cool.extend(d)
 			slog.Warn("rate limited, downloads pause", "track", mono.ID, "for", d)
 			note(fmt.Sprintf("rate limited, waiting %s", d), true)
-			cool.extend(d)
 			continue
 		}
 		var down *monochrome.Unavailable
@@ -396,7 +396,7 @@ func fetch(ctx context.Context, src Source, mono monochrome.Track, dir string, t
 var errWrongLength = errors.New("the file is not the recording that was matched")
 
 func fetchOnce(ctx context.Context, src Source, mono monochrome.Track, dir string, tags flacmeta.Tags, wantMS int) (name string, err error) {
-	tmp, err := os.CreateTemp(dir, ".dredge-*.part")
+	tmp, err := os.CreateTemp(dir, library.PartPattern)
 	if err != nil {
 		return "", err
 	}
