@@ -1,11 +1,12 @@
 name: Release
 
 on:
-  workflow_run: # after CI passed on main
-    workflows: [CI]
-    types: [completed]
-    branches: [main]
-  workflow_dispatch: # publish the latest tag again, after a failed release
+  workflow_dispatch:
+    inputs:
+      republish:
+        description: Publish the latest tag again, after a failed release
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -15,24 +16,23 @@ concurrency: release
 
 jobs:
   release:
-    if: >-
-      github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' ||
-      (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push'))
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
-          ref: ${{ github.event.workflow_run.head_sha || github.sha }} # the commit ci tested
       - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
       - run: GOTOOLCHAIN=auto go install github.com/caarlos0/svu/v3@v3.4.4 # svu may need a newer Go than go.mod
       - name: Tag the next version, if the commits call for one
         id: tag
+        env:
+          REPUBLISH: ${{ inputs.republish }}
         run: |
           current=$(svu current)
-          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then
+          if [ "$REPUBLISH" = true ]; then
             if ! git rev-parse -q --verify "refs/tags/$current" > /dev/null; then
               echo "No tag to release yet"
               exit 1
