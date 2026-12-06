@@ -1,6 +1,7 @@
 # dredge
 
 [![ci](https://github.com/jigsmiths/dredge/actions/workflows/ci.yml/badge.svg)](https://github.com/jigsmiths/dredge/actions/workflows/ci.yml)
+[![coverage](https://codecov.io/gh/jigsmiths/dredge/graph/badge.svg)](https://codecov.io/gh/jigsmiths/dredge)
 
 dredge downloads singles, albums and Spotify or ListenBrainz playlists as tagged FLAC into a music library, without a browser. It is a Go CLI and a server with a job queue, an HTTP API and a small web page.
 
