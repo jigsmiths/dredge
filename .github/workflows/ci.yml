@@ -8,6 +8,9 @@ on:
 jobs:
   test:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
@@ -16,7 +19,13 @@ jobs:
       - uses: golangci/golangci-lint-action@v9
         with:
           version: v2.14.0
-      - run: go test -race ./...
+      - run: go test -race -coverpkg=./... -coverprofile=coverage.out ./...
+      - uses: codecov/codecov-action@v7
+        with:
+          use_oidc: true
+          files: coverage.out
+          disable_search: true
+          fail_ci_if_error: false
 
   web:
     runs-on: ubuntu-latest
