@@ -26,7 +26,7 @@ func Connect(path string) (*sql.DB, error) {
 		return nil, fmt.Errorf("enable WAL: %w", err)
 	}
 
-	if err := migrate(db); err != nil {
+	if err := migrate(db, migrationsFS); err != nil {
 		_ = db.Close()
 		return nil, fmt.Errorf("migrate: %w", err)
 	}

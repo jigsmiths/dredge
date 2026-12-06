@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"embed"
 	"fmt"
+	"io/fs"
 	"sort"
 	"strings"
 )
@@ -11,10 +12,7 @@ import (
 //go:embed migrations/*.sql
 var migrationsFS embed.FS
 
-// migrate applies any migrations/*.sql files not yet recorded in
-// schema_migrations, in filename order. Migration files are applied whole,
-// in a single transaction each, so keep them small and additive.
-func migrate(db *sql.DB) error {
+func migrate(db *sql.DB, src fs.FS) error {
 	if _, err := db.Exec(`
 		CREATE TABLE IF NOT EXISTS schema_migrations (
 			version TEXT PRIMARY KEY,
@@ -24,7 +22,7 @@ func migrate(db *sql.DB) error {
 		return err
 	}
 
-	entries, err := migrationsFS.ReadDir("migrations")
+	entries, err := fs.ReadDir(src, "migrations")
 	if err != nil {
 		return err
 	}
@@ -46,7 +44,7 @@ func migrate(db *sql.DB) error {
 			continue
 		}
 
-		stmt, err := migrationsFS.ReadFile("migrations/" + name)
+		stmt, err := fs.ReadFile(src, "migrations/"+name)
 		if err != nil {
 			return err
 		}
