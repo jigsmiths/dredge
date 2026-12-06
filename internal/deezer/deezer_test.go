@@ -2,6 +2,7 @@ package deezer
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -102,5 +103,102 @@ func TestLookupReportsAnAPIError(t *testing.T) {
 	}
 	if len(f.queries) != 2 {
 		t.Errorf("requests = %d, want no retries", len(f.queries))
+	}
+}
+
+func TestLookupOfATrackWithoutArtistsAsksNothing(t *testing.T) {
+	f, c := newFake(t)
+	if _, ok, err := c.Lookup(context.Background(), track.Track{Title: "x"}); ok || err != nil {
+		t.Errorf("Lookup = %v %v, want no match and no error", ok, err)
+	}
+	if len(f.queries) != 0 {
+		t.Errorf("requests = %d, want 0", len(f.queries))
+	}
+}
+
+func TestLookupGivesUpAfterThreeTransientFailures(t *testing.T) {
+	f, c := newFake(t)
+	busy := func(w http.ResponseWriter) { http.Error(w, "busy", http.StatusServiceUnavailable) }
+	f.replies = []func(http.ResponseWriter){busy, busy, busy}
+	_, _, err := c.Lookup(context.Background(), track.Track{Title: "x", Artists: []string{"y"}})
+	if err == nil || !strings.Contains(err.Error(), "HTTP 503") {
+		t.Errorf("err = %v, want the last HTTP 503", err)
+	}
+	if len(f.queries) != maxAttempts {
+		t.Errorf("requests = %d, want %d", len(f.queries), maxAttempts)
+	}
+}
+
+func TestLookupStopsRetryingWhenTheWaitIsCut(t *testing.T) {
+	f, c := newFake(t)
+	f.replies = []func(http.ResponseWriter){func(w http.ResponseWriter) { http.Error(w, "busy", http.StatusServiceUnavailable) }}
+	c.sleep = func(context.Context, time.Duration) error { return context.Canceled }
+	if _, _, err := c.Lookup(context.Background(), track.Track{Title: "x", Artists: []string{"y"}}); !errors.Is(err, context.Canceled) {
+		t.Errorf("err = %v, want context.Canceled", err)
+	}
+	if len(f.queries) != 1 {
+		t.Errorf("requests = %d, want 1", len(f.queries))
+	}
+}
+
+func TestLookupReportsAnUnknownAPIError(t *testing.T) {
+	f, c := newFake(t)
+	f.replies = []func(http.ResponseWriter){func(w http.ResponseWriter) {
+		_, _ = w.Write([]byte(`{"error":{"type":"ParameterException","message":"bad query","code":501}}`))
+	}}
+	if _, _, err := c.Lookup(context.Background(), track.Track{Title: "x", Artists: []string{"y"}}); err == nil || !strings.Contains(err.Error(), "bad query") {
+		t.Errorf("err = %v, want one mentioning the API's message", err)
+	}
+}
+
+func TestLookupRetriesAGarbledPage(t *testing.T) {
+	f, c := newFake(t)
+	f.replies = []func(http.ResponseWriter){func(w http.ResponseWriter) { _, _ = w.Write([]byte(`not json`)) }}
+	if _, ok, err := c.Lookup(context.Background(), track.Track{Title: "Stop the Wedding", Artists: []string{"Ashe"}}); err != nil || !ok {
+		t.Errorf("Lookup = %v %v, want a match on the second try", ok, err)
+	}
+	if len(f.queries) != 2 {
+		t.Errorf("requests = %d, want 2", len(f.queries))
+	}
+}
+
+func TestLookupRetriesWhenDeezerCannotBeReached(t *testing.T) {
+	f, c := newFake(t)
+	f.srv.Close()
+	if _, _, err := c.Lookup(context.Background(), track.Track{Title: "x", Artists: []string{"y"}}); err == nil {
+		t.Error("Lookup succeeded with Deezer down")
+	}
+}
+
+func TestLookupStopsWhenCancelled(t *testing.T) {
+	_, c := newFake(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, _, err := c.Lookup(ctx, track.Track{Title: "x", Artists: []string{"y"}}); !errors.Is(err, context.Canceled) {
+		t.Errorf("err = %v, want context.Canceled", err)
+	}
+}
+
+func TestLookupRejectsABadAPIAddress(t *testing.T) {
+	c := New("http://[::1", nil)
+	if _, _, err := c.Lookup(context.Background(), track.Track{Title: "x", Artists: []string{"y"}}); err == nil {
+		t.Error("Lookup succeeded with an address that does not parse")
+	}
+}
+
+func TestSleepWaitsOrStopsWhenCancelled(t *testing.T) {
+	if err := sleep(context.Background(), time.Millisecond); err != nil {
+		t.Errorf("sleep = %v, want nil", err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if err := sleep(ctx, time.Hour); !errors.Is(err, context.Canceled) {
+		t.Errorf("sleep = %v, want context.Canceled", err)
+	}
+}
+
+func TestNewDefaultsToTheRealAPI(t *testing.T) {
+	if c := New("", nil); c.api != defaultAPI {
+		t.Errorf("api = %q, want %q", c.api, defaultAPI)
 	}
 }

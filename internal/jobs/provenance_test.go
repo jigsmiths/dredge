@@ -320,6 +320,38 @@ func TestSubmittingAQueuedRecommendationAsANormalLinkMakesItNormal(t *testing.T)
 	}
 }
 
+func TestAProvisionalFileCanBeMarkedUnlistedAndDropped(t *testing.T) {
+	r := newRig(t)
+	ctx := context.Background()
+	if err := r.m.AddProvisional(ctx, barracuda, 0); err != nil {
+		t.Fatal(err)
+	}
+	if r.provisional()[barracuda].SizeKnown() {
+		t.Error("a file recorded with size 0 reports its size as known")
+	}
+
+	since := time.Unix(1700000000, 0)
+	if err := r.m.SetUnlisted(ctx, barracuda, &since); err != nil {
+		t.Fatal(err)
+	}
+	if got := r.provisional()[barracuda].UnlistedAt; got == nil || !got.Equal(since) {
+		t.Errorf("unlisted since = %v, want %v", got, since)
+	}
+	if err := r.m.SetUnlisted(ctx, barracuda, nil); err != nil {
+		t.Fatal(err)
+	}
+	if got := r.provisional()[barracuda].UnlistedAt; got != nil {
+		t.Errorf("unlisted since = %v after clearing it", got)
+	}
+
+	if err := r.m.DropProvisional(ctx, barracuda); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := r.provisional()[barracuda]; ok {
+		t.Error("the dropped file is still provisional")
+	}
+}
+
 func TestOnlyAPlaylistCanBeARecommendation(t *testing.T) {
 	r := newRig(t)
 	for _, bad := range []string{"https://open.spotify.com/album/" + plID, "https://example.com/x"} {

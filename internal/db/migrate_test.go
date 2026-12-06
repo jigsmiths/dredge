@@ -51,7 +51,7 @@ func TestFollowedTypesMoveToTheirOwnTableWithTheUsersKept(t *testing.T) {
 		VALUES ('alice', x'5ea1ed', 'alice-lb', 'weekly-jams' || char(10) || 'daily-jams', 1), ('bob', x'5ea1ed', 'bob-lb', 'weekly-exploration', 2)`); err != nil {
 		t.Fatal(err)
 	}
-	if err := migrate(conn); err != nil {
+	if err := migrate(conn, migrationsFS); err != nil {
 		t.Fatal(err)
 	}
 	rows, err := conn.Query(`SELECT u.navidrome_user, u.sealed_navidrome_password, f.patch FROM rec_users u

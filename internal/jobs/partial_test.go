@@ -44,6 +44,41 @@ func TestAPartialJobCanBeRetried(t *testing.T) {
 	}
 }
 
+func TestFailedTracksAreRetriedOnlyOnceTheJobHasRested(t *testing.T) {
+	r := newRig(t)
+	r.src.stocked["ISRC2"] = true
+	r.src.failFor = map[string]error{"ISRC2": errors.New("connection reset")}
+	r.start()
+	j := r.waitFor(r.submit(plID).ID, Partial)
+	ctx := context.Background()
+
+	if retried, err := r.m.RetryFailedTracks(ctx, link(plID), time.Hour); err != nil || retried {
+		t.Fatalf("RetryFailedTracks = %v %v, want no retry within the rest", retried, err)
+	}
+	r.src.mu.Lock()
+	r.src.failFor = nil
+	r.src.mu.Unlock()
+	if retried, err := r.m.RetryFailedTracks(ctx, link(plID), 0); err != nil || !retried {
+		t.Fatalf("RetryFailedTracks = %v %v, want a retry", retried, err)
+	}
+	if j = r.waitFor(j.ID, Done); j.Counts[TrackFailed] != 0 {
+		t.Errorf("counts = %v after the retry", j.Counts)
+	}
+	if retried, err := r.m.RetryFailedTracks(ctx, link(plID), 0); err != nil || retried {
+		t.Errorf("RetryFailedTracks = %v %v, want no retry of a done job", retried, err)
+	}
+}
+
+func TestRetryFailedTracksIgnoresAPlaylistNeverAskedFor(t *testing.T) {
+	r := newRig(t)
+	if retried, err := r.m.RetryFailedTracks(context.Background(), link(plID), 0); err != nil || retried {
+		t.Errorf("RetryFailedTracks = %v %v, want nothing to retry", retried, err)
+	}
+	if _, err := r.m.RetryFailedTracks(context.Background(), "not a link", 0); !errors.Is(err, ErrInvalid) {
+		t.Errorf("err = %v, want ErrInvalid", err)
+	}
+}
+
 func TestAPartialJobCanBeDeleted(t *testing.T) {
 	r := newRig(t)
 	r.src.stocked["ISRC2"] = true
