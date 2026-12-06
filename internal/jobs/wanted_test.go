@@ -172,6 +172,69 @@ func TestOnlyDueWantedTracksAreLookedForOnASchedule(t *testing.T) {
 	}
 }
 
+func TestASavedWantIntervalAppliesWithoutARestart(t *testing.T) {
+	r := newRig(t)
+	ctx := context.Background()
+	if err := r.m.AddWanted(ctx, tr("Unknown", "Nobody"), "no match"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.m.db.ExecContext(ctx, `UPDATE wanted SET added_at = ?`, time.Now().Add(-2*time.Hour).Unix()); err != nil {
+		t.Fatal(err)
+	}
+	r.start()
+	if err := r.m.SaveWantSettings(ctx, WantSettings{Scheduled: true, CheckInterval: "1h"}); err != nil {
+		t.Fatal(err)
+	}
+	r.waitWanted("looked for", func(ws map[string]Wanted) bool { return ws["Unknown"].CheckedAt != nil })
+}
+
+func TestWantSettingsDefaultToTheEnvironmentUntilSaved(t *testing.T) {
+	ctx := context.Background()
+	for env, want := range map[time.Duration]WantSettings{
+		6 * time.Hour: {Scheduled: true, CheckInterval: "6h0m0s"},
+		0:             {Scheduled: false, CheckInterval: "24h0m0s"},
+	} {
+		r := newRig(t)
+		r.m.deps.WantEvery = env
+		if s, err := r.m.WantSettings(ctx); err != nil || s != want {
+			t.Errorf("with DREDGE_WANT_INTERVAL=%v settings = %+v err=%v, want %+v", env, s, err, want)
+		}
+	}
+
+	r := newRig(t)
+	for _, bad := range []string{"soon", "0", "1m", "-1h"} {
+		if err := r.m.SaveWantSettings(ctx, WantSettings{Scheduled: true, CheckInterval: bad}); !errors.Is(err, ErrBadWantInterval) {
+			t.Errorf("saving %q = %v, want ErrBadWantInterval", bad, err)
+		}
+	}
+	for _, in := range []WantSettings{{Scheduled: true, CheckInterval: "6h0m0s"}, {Scheduled: false, CheckInterval: "1h0m0s"}} {
+		if err := r.m.SaveWantSettings(ctx, in); err != nil {
+			t.Fatal(err)
+		}
+		if s, err := r.m.WantSettings(ctx); err != nil || s != in {
+			t.Errorf("after saving %+v = %+v err=%v", in, s, err)
+		}
+	}
+}
+
+func TestWantedTracksAreNotLookedForWhenTheScheduleIsOff(t *testing.T) {
+	r := newRig(t)
+	ctx := context.Background()
+	if err := r.m.AddWanted(ctx, tr("Unknown", "Nobody"), "no match"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.m.db.ExecContext(ctx, `UPDATE wanted SET added_at = ?`, time.Now().Add(-2*time.Hour).Unix()); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.m.SaveWantSettings(ctx, WantSettings{Scheduled: false, CheckInterval: "1h"}); err != nil {
+		t.Fatal(err)
+	}
+	r.m.checkWanted(ctx, false)
+	if w := r.wanted()["Unknown"]; w.CheckedAt != nil {
+		t.Errorf("looked for with the schedule off: %+v", w)
+	}
+}
+
 type fakeLookup struct {
 	found track.Track
 	ok    bool

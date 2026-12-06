@@ -18,6 +18,8 @@ export const fakeApi = {
   recStatus: vi.fn<() => Promise<RecStatus>>(),
   recCheck: vi.fn(),
   saveRecSettings: vi.fn(),
+  wantSettings: vi.fn(),
+  saveWantSettings: vi.fn(),
   saveRecUser: vi.fn(),
   removeRecUser: vi.fn(),
 };
@@ -63,5 +65,6 @@ export function reset() {
   fakeApi.get.mockResolvedValue(doneJob);
   fakeApi.recs.mockImplementation(async () => recConfig());
   fakeApi.recStatus.mockImplementation(async () => recStatus());
+  fakeApi.wantSettings.mockImplementation(async () => ({ scheduled: true, check_interval: "24h0m0s" }));
   vi.stubGlobal("fetch", vi.fn(async () => ({ json: async () => ({ version: "dev" }) })));
 }

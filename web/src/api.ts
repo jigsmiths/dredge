@@ -55,6 +55,8 @@ export type RecUserInput = {
 
 export type RecSettings = { grace_days: number; dry_run: boolean; check_interval: string };
 
+export type WantSettings = { scheduled: boolean; check_interval: string };
+
 export type RecConfig = { ready: string; types: string[]; settings: RecSettings; users: RecUser[] };
 
 export type RecPlaylist = {
@@ -122,6 +124,8 @@ export const api = {
   want: (title: string, artist: string) => call<void>("POST", "/wanted", { title, artists: [artist] }),
   checkWanted: () => call<void>("POST", "/wanted/check"),
   unwant: (id: number) => call<void>("DELETE", `/wanted/${id}`),
+  wantSettings: () => call<WantSettings>("GET", "/wanted/settings"),
+  saveWantSettings: (s: WantSettings) => call<WantSettings>("PUT", "/wanted/settings", s),
   recs: () => call<RecConfig>("GET", "/recs/settings"),
   recStatus: () => call<RecStatus>("GET", "/recs"),
   recCheck: () => call<void>("POST", "/recs/check"),
