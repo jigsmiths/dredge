@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/jigsmiths/dredge/internal/match"
+	"github.com/jigsmiths/dredge/internal/monochrome"
 	"github.com/jigsmiths/dredge/internal/track"
 )
 
@@ -65,6 +66,17 @@ func TestASpotifyJobKeepsTheTracksItCouldNotGet(t *testing.T) {
 	r.waitFor(j[0].ID, Done, Partial)
 	if ws := r.wanted(); len(ws) != 2 {
 		t.Errorf("after a rerun wanted = %+v, want the same two", ws)
+	}
+}
+
+func TestAJobKeepsATrackTheCatalogueOnlyHasAsAAC(t *testing.T) {
+	r := newRig(t)
+	r.src.failFor = map[string]error{"ISRC1": monochrome.ErrLossyOnly}
+	r.start()
+	r.waitFor(r.submit(plID2).ID, Done, Partial)
+
+	if w, ok := r.wanted()["Barracuda"]; !ok || !w.LossyInCatalogue {
+		t.Errorf("wanted = %+v, want Barracuda kept as lossy in the catalogue", r.wanted())
 	}
 }
 

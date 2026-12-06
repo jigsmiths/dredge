@@ -367,6 +367,11 @@ func (m *Manager) checkWanted(ctx context.Context, force bool) {
 		w := due[i]
 		switch it.Status {
 		case resolve.Need:
+			if w.LossyInCatalogue {
+				m.queueSoulseek(ctx, w)
+				err = m.CheckedWanted(ctx, w.ID, w.Reason)
+				break
+			}
 			if _, _, err := m.submitTrack(ctx, it.Track.ISRC, it.Track.Title, it.Track.Artists, w.Origin, w.key); err != nil {
 				slog.Error("queueing a wanted track", "title", w.Title, "err", err)
 				continue
@@ -572,22 +577,22 @@ func (m *Manager) process(ctx context.Context, j Job) error {
 	return ctx.Err()
 }
 
-// addWanted keeps the tracks the catalogue did not have. Lossy-only tracks are
-// left out: search lists them, so every look would queue the same AAC again.
 func (m *Manager) addWanted(ctx context.Context, items []resolve.Item, results []download.Result, origin Origin) {
 	ctx = context.WithoutCancel(ctx)
 	for i, it := range items {
-		reason := ""
+		reason, lossy := "", false
 		switch {
 		case it.Status == resolve.NoMatch:
 			reason = it.Reason
 		case results[i].Outcome == download.NotStocked:
 			reason = "not stocked"
+		case results[i].Outcome == download.LossyOnly:
+			reason, lossy = "lossy only", true
 		default:
 			continue
 		}
 		t := withoutMatchedISRC(it.Track)
-		if err := m.Store.addWanted(ctx, t, reason, origin); err != nil {
+		if err := m.Store.addWanted(ctx, t, reason, origin, lossy); err != nil {
 			slog.Error("recording a wanted track", "title", t.Title, "err", err)
 		}
 	}
