@@ -12,7 +12,7 @@ import (
 
 var ErrWantedNotFound = errors.New("wanted track not found")
 
-// Wanted is a track the catalogue did not have, kept to be looked for again.
+// Wanted is a track the catalogue did not have as FLAC, kept to be looked for again.
 type Wanted struct {
 	ID               int64      `json:"id"`
 	Title            string     `json:"title"`
