@@ -277,13 +277,7 @@ func (m *Manager) Run(ctx context.Context) error {
 	}
 	tick := time.NewTicker(poll)
 	defer tick.Stop()
-	var sweep <-chan time.Time
-	if every := m.deps.WantEvery; every > 0 {
-		t := time.NewTicker(min(every, time.Hour))
-		defer t.Stop()
-		sweep = t.C
-		m.checkWanted(ctx, false)
-	}
+	m.checkWanted(ctx, false)
 	slots := make(chan struct{}, m.deps.Jobs)
 	freeSlotAndWake := func() {
 		<-slots
@@ -319,7 +313,6 @@ func (m *Manager) Run(ctx context.Context) error {
 			return nil
 		case <-m.wake:
 		case <-tick.C:
-		case <-sweep:
 			m.checkWanted(ctx, false)
 		case <-m.recheck:
 			m.checkWanted(ctx, true)
@@ -333,6 +326,14 @@ func (m *Manager) Run(ctx context.Context) error {
 // Soulseek, when that is set up.
 func (m *Manager) checkWanted(ctx context.Context, force bool) {
 	d := m.deps
+	every, scheduled, err := m.wantSchedule(ctx)
+	if err != nil {
+		slog.Error("reading the wanted schedule", "err", err)
+		return
+	}
+	if !scheduled && !force {
+		return
+	}
 	all, err := m.ListWanted(ctx)
 	if err != nil {
 		slog.Error("listing wanted tracks", "err", err)
@@ -344,7 +345,7 @@ func (m *Manager) checkWanted(ctx context.Context, force bool) {
 		if w.CheckedAt != nil {
 			last = *w.CheckedAt
 		}
-		if force || time.Since(last) >= d.WantEvery {
+		if force || time.Since(last) >= every {
 			due = append(due, w)
 		}
 	}

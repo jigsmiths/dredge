@@ -42,7 +42,7 @@ Run `dredge` with no command to see every command and flag.
 | `JOBS` | `2` | jobs `serve` runs at once |
 | `DREDGE_API_KEY` | unset | when set, `/api` needs it in an `X-Api-Key` header |
 | `DREDGE_SINGLES_DIR` | `Singles` | singles folder under the root; `-` for none |
-| `DREDGE_WANT_INTERVAL` | `24h` | how often `serve` looks for wanted tracks again; `0` for only on request |
+| `DREDGE_WANT_INTERVAL` | `24h` | how often `serve` looks for wanted tracks again, until set on the page; `0` for only on request |
 | `DREDGE_SLSKD_URL`, `_API_KEY`, `_DIR` | unset | slskd address, API key and downloads folder, for Soulseek |
 | `DREDGE_NAVIDROME_URL` | unset | Navidrome address, for recommendations |
 | `DREDGE_SECRET_KEY` | unset | any long random text; encrypts the stored Navidrome passwords |

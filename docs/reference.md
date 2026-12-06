@@ -32,6 +32,8 @@ With `DREDGE_API_KEY` set, send `X-Api-Key` on `/api` calls. `/health` and the w
 | `GET /api/wanted` | tracks the catalogue did not have, newest first |
 | `POST /api/wanted` | `{"title", "artists"}` to want a song search did not find; 201 |
 | `POST /api/wanted/check` | look for every wanted track now; 202 |
+| `GET /api/wanted/settings` | `scheduled`, whether wanted tracks are looked for again on their own, and `check_interval`, how often |
+| `PUT /api/wanted/settings` | `{"scheduled", "check_interval"}`; the interval is at least `5m` |
 | `DELETE /api/wanted/{id}` | stop looking for a track |
 | `POST /api/scan` | re-index the library |
 | `GET /api/recs` | the recommendation status: users with their current playlists, counts of files not yet kept, kept and in the trash, and `due`, the files removed next |
@@ -55,7 +57,7 @@ A job or wanted track with `"origin": "recommendation"` exists for a recommendat
 
 Tracks from a link that end `no_match` or `not_stocked` go on a wanted list, which the web page shows. You can add a song that search did not find by title and artist, below the results. dredge looks the song up in Deezer's public catalogue for its exact title, length and ISRC, and later takes the recording with that ISRC. If Deezer has no single match, dredge keeps the song as typed. The song then stays wanted as `ambiguous` if the catalogue later has several versions.
 
-`serve` looks for wanted tracks again every `DREDGE_WANT_INTERVAL`, or only on request when it is `0`. It queues a track the catalogue now has as a picked track, drops a track the library now has, and leaves the rest for the next look. A `lossy_only` track goes on the list too, but dredge looks for it only on Soulseek, because the catalogue would serve the same AAC again.
+`serve` looks for wanted tracks again at the interval set on the recommendations page, or only on request when the schedule is switched off there. Until they are saved, `DREDGE_WANT_INTERVAL` sets both, with `0` for off. It queues a track the catalogue now has as a picked track, drops a track the library now has, and leaves the rest for the next look. A `lossy_only` track goes on the list too, but dredge looks for it only on Soulseek, because the catalogue would serve the same AAC again.
 
 ## Soulseek
 

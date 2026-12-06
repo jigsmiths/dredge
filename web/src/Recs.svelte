@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { api, ago, type RecConfig, type RecStatus, type RecUser, type RecUserInput } from "./api";
+  import { api, ago, type RecConfig, type RecStatus, type RecUser, type RecUserInput, type WantSettings } from "./api";
   import { confirm } from "@ui-sdk/svelte/alert-dialog";
   import { Button } from "@ui-sdk/svelte/button";
   import { Checkbox, CheckboxGroup, CheckboxIndicator } from "@ui-sdk/svelte/checkbox";
@@ -17,6 +17,7 @@
   import Loading from "./Loading.svelte";
 
   let cfg = $state<RecConfig | null>(null);
+  let want = $state<WantSettings | null>(null);
   let status = $state<RecStatus | null>(null);
   let checking = $state(false);
   let error = $state("");
@@ -40,6 +41,7 @@
   async function load() {
     try {
       cfg = await api.recs();
+      want = await api.wantSettings();
       status = await api.recStatus();
       error = "";
     } catch (e) {
@@ -115,7 +117,10 @@
 
   function saveSettings(e: SubmitEvent) {
     e.preventDefault();
-    run("Settings saved.", () => api.saveRecSettings(cfg!.settings));
+    run("Settings saved.", async () => {
+      await api.saveRecSettings(cfg!.settings);
+      if (want) await api.saveWantSettings(want);
+    });
   }
 </script>
 
@@ -253,6 +258,20 @@
       <Input bind:value={cfg.settings.check_interval} required placeholder="6h" />
       <FieldDescription>A duration like 6h or 30m.</FieldDescription>
     </Field>
+    {#if want}
+      <Field class="toggle">
+        <div>
+          <FieldLabel>Look for wanted tracks on a schedule</FieldLabel>
+          <FieldDescription>When off, dredge looks only when asked.</FieldDescription>
+        </div>
+        <Switch bind:checked={want.scheduled}><SwitchThumb /></Switch>
+      </Field>
+      <Field>
+        <FieldLabel>Look for wanted tracks every</FieldLabel>
+        <Input bind:value={want.check_interval} required placeholder="24h" disabled={!want.scheduled} />
+        <FieldDescription>A duration like 6h or 30m.</FieldDescription>
+      </Field>
+    {/if}
     <Field class="toggle">
       <div>
         <FieldLabel>Dry run</FieldLabel>

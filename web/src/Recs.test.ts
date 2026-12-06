@@ -80,6 +80,30 @@ test("settings save the days, interval and dry run switch", async () => {
   );
 });
 
+test("settings save how often wanted tracks are looked for", async () => {
+  const user = userEvent.setup();
+  fakeApi.saveRecSettings.mockResolvedValue({});
+  fakeApi.saveWantSettings.mockResolvedValue({});
+  render(App);
+
+  const every = await screen.findByRole("textbox", { name: "Look for wanted tracks every" });
+  expect(every).toHaveProperty("value", "24h0m0s");
+  await user.clear(every);
+  await user.type(every, "6h");
+
+  const scheduled = screen.getByRole("switch", { name: "Look for wanted tracks on a schedule" });
+  expect(scheduled.getAttribute("aria-checked")).toBe("true");
+
+  await user.click(screen.getByRole("button", { name: "Save settings" }));
+  await waitFor(() =>
+    expect(fakeApi.saveWantSettings).toHaveBeenCalledWith({ scheduled: true, check_interval: "6h" }),
+  );
+
+  scheduled.focus();
+  await user.keyboard(" ");
+  expect(every).toHaveProperty("disabled", true);
+});
+
 test("removing a user asks first", async () => {
   const user = userEvent.setup();
   fakeApi.removeRecUser.mockResolvedValue(undefined);

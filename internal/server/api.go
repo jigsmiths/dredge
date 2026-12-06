@@ -52,7 +52,7 @@ func fail(w http.ResponseWriter, err error) {
 		writeError(w, http.StatusNotFound, err.Error())
 	case errors.Is(err, jobs.ErrConflict):
 		writeError(w, http.StatusConflict, "the job is not in a state that allows that")
-	case errors.Is(err, jobs.ErrInvalid):
+	case errors.Is(err, jobs.ErrInvalid), errors.Is(err, jobs.ErrBadWantInterval):
 		writeError(w, http.StatusBadRequest, err.Error())
 	default:
 		slog.Error("api", "err", err)
@@ -84,6 +84,8 @@ func (a *api) routes(r chi.Router) {
 	r.Get("/wanted", a.wanted)
 	r.Post("/wanted", a.want)
 	r.Post("/wanted/check", a.checkWanted)
+	r.Get("/wanted/settings", a.wantSettings)
+	r.Put("/wanted/settings", a.saveWantSettings)
 	r.Delete("/wanted/{id}", a.unwant)
 	r.Get("/search", a.search)
 	r.Post("/scan", a.scan)
@@ -115,6 +117,28 @@ func (a *api) want(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.WriteHeader(http.StatusCreated)
+}
+
+func (a *api) wantSettings(w http.ResponseWriter, r *http.Request) {
+	set, err := a.Jobs.WantSettings(r.Context())
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, set)
+}
+
+func (a *api) saveWantSettings(w http.ResponseWriter, r *http.Request) {
+	var in jobs.WantSettings
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<16)).Decode(&in); err != nil {
+		writeError(w, http.StatusBadRequest, `expected {"check_interval"}`)
+		return
+	}
+	if err := a.Jobs.SaveWantSettings(r.Context(), in); err != nil {
+		fail(w, err)
+		return
+	}
+	a.wantSettings(w, r)
 }
 
 func (a *api) checkWanted(w http.ResponseWriter, _ *http.Request) {
