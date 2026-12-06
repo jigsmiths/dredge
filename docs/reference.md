@@ -55,7 +55,7 @@ A job or wanted track with `"origin": "recommendation"` exists for a recommendat
 
 Tracks from a link that end `no_match` or `not_stocked` go on a wanted list, which the web page shows. You can add a song that search did not find by title and artist, below the results. dredge looks the song up in Deezer's public catalogue for its exact title, length and ISRC, and later takes the recording with that ISRC. If Deezer has no single match, dredge keeps the song as typed. The song then stays wanted as `ambiguous` if the catalogue later has several versions.
 
-`serve` looks for wanted tracks again every `DREDGE_WANT_INTERVAL`, or only on request when it is `0`. It queues a track the catalogue now has as a picked track, drops a track the library now has, and leaves the rest for the next look. dredge does not put `lossy_only` tracks on the list, because search lists them and every look would fetch the same AAC.
+`serve` looks for wanted tracks again every `DREDGE_WANT_INTERVAL`, or only on request when it is `0`. It queues a track the catalogue now has as a picked track, drops a track the library now has, and leaves the rest for the next look. A `lossy_only` track goes on the list too, but dredge looks for it only on Soulseek, because the catalogue would serve the same AAC again.
 
 ## Soulseek
 

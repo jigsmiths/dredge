@@ -12,19 +12,20 @@ import (
 
 var ErrWantedNotFound = errors.New("wanted track not found")
 
-// Wanted is a track the catalogue did not have, kept to be looked for again.
+// Wanted is a track the catalogue did not have as FLAC, kept to be looked for again.
 type Wanted struct {
-	ID         int64      `json:"id"`
-	Title      string     `json:"title"`
-	Artists    []string   `json:"artists"`
-	Album      string     `json:"album,omitempty"`
-	DurationMS int        `json:"duration_ms,omitempty"`
-	ISRC       string     `json:"isrc,omitempty"`
-	SourceID   string     `json:"source_id,omitempty"`
-	Reason     string     `json:"reason,omitempty"`
-	Origin     Origin     `json:"origin,omitempty"`
-	AddedAt    time.Time  `json:"added_at"`
-	CheckedAt  *time.Time `json:"checked_at,omitempty"`
+	ID               int64      `json:"id"`
+	Title            string     `json:"title"`
+	Artists          []string   `json:"artists"`
+	Album            string     `json:"album,omitempty"`
+	DurationMS       int        `json:"duration_ms,omitempty"`
+	ISRC             string     `json:"isrc,omitempty"`
+	SourceID         string     `json:"source_id,omitempty"`
+	Reason           string     `json:"reason,omitempty"`
+	Origin           Origin     `json:"origin,omitempty"`
+	LossyInCatalogue bool       `json:"lossy_in_catalogue,omitempty"`
+	AddedAt          time.Time  `json:"added_at"`
+	CheckedAt        *time.Time `json:"checked_at,omitempty"`
 
 	key string
 }
@@ -45,7 +46,7 @@ func wantedKey(t track.Track) string {
 
 // AddWanted keeps t to look for again. Adding it twice only updates the reason.
 func (s *Store) AddWanted(ctx context.Context, t track.Track, reason string) error {
-	return s.addWanted(ctx, t, reason, Requested)
+	return s.addWanted(ctx, t, reason, Requested, false)
 }
 
 func withoutMatchedISRC(t track.Track) track.Track {
@@ -53,7 +54,7 @@ func withoutMatchedISRC(t track.Track) track.Track {
 	return t
 }
 
-func (s *Store) addWanted(ctx context.Context, t track.Track, reason string, origin Origin) error {
+func (s *Store) addWanted(ctx context.Context, t track.Track, reason string, origin Origin, lossyInCatalogue bool) error {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
@@ -63,17 +64,17 @@ func (s *Store) addWanted(ctx context.Context, t track.Track, reason string, ori
 	var current Origin
 	switch err := tx.QueryRowContext(ctx, `SELECT origin FROM wanted WHERE key = ?`, key).Scan(&current); {
 	case errors.Is(err, sql.ErrNoRows):
-		_, err = tx.ExecContext(ctx, `INSERT INTO wanted (key, title, artists, album, duration_ms, isrc, source_id, reason, origin, added_at)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-			key, t.Title, strings.Join(t.Artists, "\n"), t.Album, t.DurationMS, t.ISRC, t.SourceID, reason, origin, unix(time.Now()))
+		_, err = tx.ExecContext(ctx, `INSERT INTO wanted (key, title, artists, album, duration_ms, isrc, source_id, reason, origin, lossy_in_catalogue, added_at)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			key, t.Title, strings.Join(t.Artists, "\n"), t.Album, t.DurationMS, t.ISRC, t.SourceID, reason, origin, lossyInCatalogue, unix(time.Now()))
 		if err != nil {
 			return err
 		}
 	case err != nil:
 		return err
 	default:
-		if _, err := tx.ExecContext(ctx, `UPDATE wanted SET reason = ?, origin = ? WHERE key = ?`,
-			reason, requestedWins(current, origin), key); err != nil {
+		if _, err := tx.ExecContext(ctx, `UPDATE wanted SET reason = ?, origin = ?, lossy_in_catalogue = ? WHERE key = ?`,
+			reason, requestedWins(current, origin), lossyInCatalogue, key); err != nil {
 			return err
 		}
 	}
@@ -82,7 +83,7 @@ func (s *Store) addWanted(ctx context.Context, t track.Track, reason string, ori
 
 // ListWanted returns the wanted tracks, newest first.
 func (s *Store) ListWanted(ctx context.Context) ([]Wanted, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT id, key, title, artists, album, duration_ms, isrc, source_id, reason, origin, added_at, checked_at
+	rows, err := s.db.QueryContext(ctx, `SELECT id, key, title, artists, album, duration_ms, isrc, source_id, reason, origin, lossy_in_catalogue, added_at, checked_at
 		FROM wanted ORDER BY id DESC`)
 	if err != nil {
 		return nil, err
@@ -94,7 +95,7 @@ func (s *Store) ListWanted(ctx context.Context) ([]Wanted, error) {
 		var artists string
 		var added int64
 		var checked sql.NullInt64
-		if err := rows.Scan(&w.ID, &w.key, &w.Title, &artists, &w.Album, &w.DurationMS, &w.ISRC, &w.SourceID, &w.Reason, &w.Origin, &added, &checked); err != nil {
+		if err := rows.Scan(&w.ID, &w.key, &w.Title, &artists, &w.Album, &w.DurationMS, &w.ISRC, &w.SourceID, &w.Reason, &w.Origin, &w.LossyInCatalogue, &added, &checked); err != nil {
 			return nil, err
 		}
 		w.Artists = []string{}

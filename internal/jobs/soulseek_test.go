@@ -115,6 +115,21 @@ func TestAWantedTrackMissingFromTheCatalogueIsFetchedFromSoulseek(t *testing.T) 
 	}
 }
 
+func TestATrackTheCatalogueOnlyHasAsAACIsLookedForOnSoulseek(t *testing.T) {
+	r := newRig(t)
+	r.m.deps.Soulseek = &fakeSoulseek{t: t, ms: 200000}
+	if err := r.m.Store.addWanted(context.Background(), tr("Barracuda", "Heart"), "lossy only", Requested, true); err != nil {
+		t.Fatal(err)
+	}
+	r.start()
+	r.m.CheckWanted()
+
+	if j := r.onlyJob(); j.Status != Done || !strings.HasPrefix(j.URL, soulseekPrefix) {
+		t.Fatalf("job = %+v, want a done Soulseek job and no catalogue job", j)
+	}
+	r.waitWanted("emptied", func(ws map[string]Wanted) bool { return len(ws) == 0 })
+}
+
 func TestAWantedTrackStaysWhenSoulseekHasNoFileThatFits(t *testing.T) {
 	r := soulseekRig(t, &fakeSoulseek{err: slskd.ErrNoFile})
 	r.start()
