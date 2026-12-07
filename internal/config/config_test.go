@@ -1,11 +1,46 @@
 package config
 
 import (
+	"bytes"
+	"log/slog"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 )
+
+func captureLog(t *testing.T) *bytes.Buffer {
+	t.Helper()
+	var buf bytes.Buffer
+	prev := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&buf, nil)))
+	t.Cleanup(func() { slog.SetDefault(prev) })
+	return &buf
+}
+
+func TestUnreadableSettingsAreWarnedAbout(t *testing.T) {
+	for k, v := range map[string]string{"WORKERS": "many", "JOBS": "0", "DREDGE_WANT_INTERVAL": "1day"} {
+		t.Run(k, func(t *testing.T) {
+			t.Setenv(k, v)
+			buf := captureLog(t)
+			Load()
+			if out := buf.String(); !strings.Contains(out, "level=WARN") || !strings.Contains(out, "var="+k) || !strings.Contains(out, "value="+v) {
+				t.Errorf("%s=%q gave no warning naming it:\n%s", k, v, out)
+			}
+		})
+	}
+}
+
+func TestReadableSettingsAreNotWarnedAbout(t *testing.T) {
+	t.Setenv("WORKERS", "8")
+	t.Setenv("JOBS", "")
+	t.Setenv("DREDGE_WANT_INTERVAL", "0")
+	buf := captureLog(t)
+	Load()
+	if buf.Len() != 0 {
+		t.Errorf("good settings were warned about:\n%s", buf)
+	}
+}
 
 func TestDefaults(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
