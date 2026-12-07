@@ -13,7 +13,7 @@ import (
 
 func New(opt Options) http.Handler {
 	r := chi.NewRouter()
-	r.Use(middleware.Logger)
+	r.Use(logRequests)
 	r.Use(middleware.Recoverer)
 	r.Use(middleware.StripSlashes)
 
