@@ -25,6 +25,7 @@ type fake struct {
 	resps []Response
 
 	mu         sync.Mutex
+	refusals   int
 	queries    []string
 	key        string
 	polls      map[string]int // transfer id -> GETs so far
@@ -44,7 +45,15 @@ func newFake(t *testing.T, users map[string]string, resps []Response) (*fake, *C
 		_ = json.NewDecoder(r.Body).Decode(&body)
 		f.mu.Lock()
 		f.queries, f.key = append(f.queries, body.SearchText), r.Header.Get("X-API-Key")
+		busy := f.refusals > 0
+		if busy {
+			f.refusals--
+		}
 		f.mu.Unlock()
+		if busy {
+			http.Error(w, "Only one concurrent operation is permitted. Wait until the previous request completes", http.StatusTooManyRequests)
+			return
+		}
 		_, _ = fmt.Fprint(w, `{"id":"s1","isComplete":false}`)
 	})
 	mux.HandleFunc("GET /api/v0/searches/s1", func(w http.ResponseWriter, _ *http.Request) {
@@ -179,6 +188,30 @@ func TestFetchFindsNothingThatFits(t *testing.T) {
 	noLength.DurationMS = 0
 	if _, err := c.Fetch(context.Background(), noLength, nil); !errors.Is(err, ErrNoFile) {
 		t.Errorf("Fetch without a length = %v, want ErrNoFile without searching", err)
+	}
+}
+
+func TestASearchIsTriedAgainWhileSlskdIsBusy(t *testing.T) {
+	f, c := newFake(t, map[string]string{"alice": "ok"}, []Response{response("alice", true)})
+	f.refusals = 2
+	sleep, waits := c.sleep, 0
+	c.sleep = func(ctx context.Context, d time.Duration) error { waits++; return sleep(ctx, d) }
+	if _, err := c.Fetch(context.Background(), wedding, nil); err != nil {
+		t.Fatal(err)
+	}
+	if len(f.queries) != 3 || waits == 0 {
+		t.Errorf("searches = %d with %d waits, want 3 with waits between", len(f.queries), waits)
+	}
+}
+
+func TestASearchGivesUpWhenSlskdStaysBusy(t *testing.T) {
+	f, c := newFake(t, map[string]string{"alice": "ok"}, []Response{response("alice", true)})
+	f.refusals = 100
+	if _, err := c.Fetch(context.Background(), wedding, nil); err == nil || !strings.Contains(err.Error(), "HTTP 429") {
+		t.Fatalf("Fetch = %v, want slskd's refusal", err)
+	}
+	if len(f.queries) >= 100 {
+		t.Errorf("searches = %d, want a bounded number of tries", len(f.queries))
 	}
 }
 
