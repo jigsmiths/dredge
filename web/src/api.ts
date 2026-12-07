@@ -3,6 +3,7 @@ export type Job = {
   url: string;
   kind: string;
   name: string;
+  origin?: "recommendation";
   status: "queued" | "resolving" | "running" | "done" | "partial" | "failed" | "cancelled";
   error?: string;
   created_at: string;
