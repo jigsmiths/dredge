@@ -1,6 +1,7 @@
 package config
 
 import (
+	"log/slog"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -58,15 +59,28 @@ func Load() *Config {
 		c.WantEvery = 0
 	} else if d, err := time.ParseDuration(v); err == nil && d >= 0 {
 		c.WantEvery = d
+	} else if v != "" {
+		warnUnread("DREDGE_WANT_INTERVAL", v, c.WantEvery)
 	}
 	c.SinglesDir = SinglesDir(c.SinglesDir)
-	if n, err := strconv.Atoi(os.Getenv("WORKERS")); err == nil && n > 0 {
-		c.Workers = n
-	}
-	if n, err := strconv.Atoi(os.Getenv("JOBS")); err == nil && n > 0 {
-		c.Jobs = n
-	}
+	c.Workers = positiveInt("WORKERS", c.Workers)
+	c.Jobs = positiveInt("JOBS", c.Jobs)
 	return c
+}
+
+func positiveInt(key string, fallback int) int {
+	v := os.Getenv(key)
+	if n, err := strconv.Atoi(v); err == nil && n > 0 {
+		return n
+	}
+	if v != "" {
+		warnUnread(key, v, fallback)
+	}
+	return fallback
+}
+
+func warnUnread(key, value string, fallback any) {
+	slog.Warn("cannot read a setting, so using the default", "var", key, "value", value, "default", fallback)
 }
 
 // Soulseek reports whether slskd is fully set up, and whether any of it is.
