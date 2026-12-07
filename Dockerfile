@@ -13,7 +13,7 @@ COPY . .
 COPY --from=web-builder /app/web/dist ./web/dist
 RUN CGO_ENABLED=0 GOOS=linux go build -o /dredge ./cmd/dredge
 
-FROM alpine:latest
+FROM alpine:3.25
 RUN apk add --no-cache ca-certificates && mkdir /data && chown 1000:1000 /data
 
 COPY --from=go-builder /dredge /dredge
