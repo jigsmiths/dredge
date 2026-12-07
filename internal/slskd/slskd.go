@@ -32,7 +32,9 @@ const (
 	pollEvery     = 2 * time.Second
 	tries         = 3 // files to try before giving up
 	maxBody       = 32 << 20
-	subdir        = "dredge" // under slskd's downloads folder, apart from other clients
+	subdir        = "dredge"        // under slskd's downloads folder, apart from other clients
+	busyWait      = 2 * time.Second // slskd refuses a search while it starts another
+	busyTries     = 5
 )
 
 type Client struct {
@@ -134,8 +136,18 @@ type search struct {
 func (c *Client) search(ctx context.Context, text string) ([]Response, error) {
 	var s search
 	body := map[string]any{"searchText": text, "searchTimeout": c.query.Milliseconds(), "filterResponses": true}
-	if err := c.call(ctx, http.MethodPost, "/api/v0/searches", body, &s); err != nil {
-		return nil, fmt.Errorf("slskd: search: %w", err)
+	for try := 1; ; try++ {
+		err := c.call(ctx, http.MethodPost, "/api/v0/searches", body, &s)
+		if err == nil {
+			break
+		}
+		var he *httpError
+		if !errors.As(err, &he) || he.status != http.StatusTooManyRequests || try == busyTries {
+			return nil, fmt.Errorf("slskd: search: %w", err)
+		}
+		if err := c.sleep(ctx, busyWait); err != nil {
+			return nil, err
+		}
 	}
 	defer func() {
 		_ = c.call(context.WithoutCancel(ctx), http.MethodDelete, "/api/v0/searches/"+s.ID, nil, nil)
@@ -296,10 +308,17 @@ func (c *Client) call(ctx context.Context, method, path string, in, out any) err
 		if len(msg) > 200 {
 			msg = msg[:200]
 		}
-		return fmt.Errorf("HTTP %d %s", resp.StatusCode, msg)
+		return &httpError{resp.StatusCode, msg}
 	}
 	if out == nil || len(b) == 0 {
 		return nil
 	}
 	return json.Unmarshal(b, out)
 }
+
+type httpError struct {
+	status int
+	msg    string
+}
+
+func (e *httpError) Error() string { return fmt.Sprintf("HTTP %d %s", e.status, e.msg) }
