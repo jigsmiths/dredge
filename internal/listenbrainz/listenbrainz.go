@@ -22,7 +22,7 @@ const (
 	defaultAPI   = "https://api.listenbrainz.org"
 	defaultLabs  = "https://labs.api.listenbrainz.org"
 	webHost      = "listenbrainz.org"
-	userAgent    = "dredge"
+	userAgent    = "dredge/1 ( https://github.com/jigsmiths/dredge )"
 	maxBody      = 16 << 20
 	maxAttempts  = 3
 	maxRateReset = time.Minute

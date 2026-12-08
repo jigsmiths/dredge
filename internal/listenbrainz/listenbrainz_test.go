@@ -64,6 +64,21 @@ func fake(t *testing.T, fail int32, failWith int) (*Client, *atomic.Int32) {
 	return c, &hits
 }
 
+func TestRequestsNameTheClientAndWhereToFindIt(t *testing.T) {
+	var agent string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		agent = r.Header.Get("User-Agent")
+		_, _ = w.Write([]byte(`{}`))
+	}))
+	t.Cleanup(srv.Close)
+	if _, err := New(srv.URL, srv.Client()).Playlist(context.Background(), playlistID); err != nil {
+		t.Fatal(err)
+	}
+	if want := "dredge/1 ( https://github.com/jigsmiths/dredge )"; agent != want {
+		t.Errorf("User-Agent = %q, want %q", agent, want)
+	}
+}
+
 func TestPlaylist(t *testing.T) {
 	c, _ := fake(t, 0, 0)
 	got, err := c.Playlist(context.Background(), playlistID)
