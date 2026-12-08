@@ -59,6 +59,8 @@ Tracks from a link that end `no_match` or `not_stocked` go on a wanted list, whi
 
 `serve` looks for wanted tracks again at the interval set on the recommendations page, or only on request when the schedule is switched off there. Until they are saved, `DREDGE_WANT_INTERVAL` sets both, with `0` for off. It queues a track the catalogue now has as a picked track, drops a track the library now has, and leaves the rest for the next look. A `lossy_only` track goes on the list too, but dredge looks for it only on Soulseek, because the catalogue would serve the same AAC again.
 
+While the schedule is on, a recommendation playlist does not search the catalogue for a track that is already wanted and was looked for within the interval. The job lists it as `no_match` with the reason "already wanted". A link you paste always searches.
+
 ## Soulseek
 
 With the three `DREDGE_SLSKD_` settings, dredge looks on Soulseek, through [slskd](https://github.com/slskd/slskd), for a wanted track the catalogue still lacks. Each search is a job of its own. dredge only searches for a track with a known length, and ListenBrainz does not know the length of every track.

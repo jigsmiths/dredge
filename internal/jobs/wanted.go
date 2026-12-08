@@ -44,6 +44,36 @@ func wantedKey(t track.Track) string {
 	return strings.ToLower(t.Title + "\n" + strings.Join(t.Artists, "\n"))
 }
 
+type trackPositions map[int]bool
+
+func (m *Manager) wantedWithinTheCheckInterval(ctx context.Context, tracks []track.Track) (trackPositions, error) {
+	every, scheduled, err := m.wantSchedule(ctx)
+	if err != nil || !scheduled {
+		return nil, err
+	}
+	all, err := m.ListWanted(ctx)
+	if err != nil {
+		return nil, err
+	}
+	lately := map[string]bool{}
+	for _, w := range all {
+		last := w.AddedAt
+		if w.CheckedAt != nil {
+			last = *w.CheckedAt
+		}
+		if time.Since(last) < every {
+			lately[w.key] = true
+		}
+	}
+	out := trackPositions{}
+	for i, t := range tracks {
+		if lately[wantedKey(withoutMatchedISRC(t))] {
+			out[i] = true
+		}
+	}
+	return out, nil
+}
+
 // AddWanted keeps t to look for again. Adding it twice only updates the reason.
 func (s *Store) AddWanted(ctx context.Context, t track.Track, reason string) error {
 	return s.addWanted(ctx, t, reason, Requested, false)

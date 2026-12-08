@@ -45,9 +45,27 @@ func (f *fakeSpotify) Fetch(_ context.Context, ref spotify.Ref) (*spotify.Collec
 type fakeSearch struct {
 	results map[string][]match.Candidate
 	hold    map[string]chan struct{} // a query waits for its channel to close
+
+	mu    sync.Mutex
+	asked []string
+}
+
+func (s *fakeSearch) askedFor(q string) int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	n := 0
+	for _, a := range s.asked {
+		if a == q {
+			n++
+		}
+	}
+	return n
 }
 
 func (s *fakeSearch) Search(ctx context.Context, q string, _ int) ([]match.Candidate, error) {
+	s.mu.Lock()
+	s.asked = append(s.asked, q)
+	s.mu.Unlock()
 	if gate := s.hold[q]; gate != nil {
 		select {
 		case <-gate:
