@@ -91,6 +91,17 @@ func TestIsOtherVersion(t *testing.T) {
 		"Roar (Karaoke Version)":          true,
 		"Shallow - Live From Coachella":   true,
 		"Midnight City (Extended Mix)":    true,
+		"Missing (Gabry Ponte version)":   true,
+		"Despacito - English Version":     true,
+		"Hurt (Album Version)":            false,
+		"Hurt - Single Version":           false,
+		"Hurt (Original Version)":         false,
+		"Hurt (Explicit Version)":         false,
+		"Hurt (Radio Version)":            false,
+		"Hurt (2012 Remastered Version)":  false,
+		"Love Story (Taylor's Version)":   false,
+		"Love Story (Taylor’s Version)":   false,
+		"A New Version of Me":             false,
 	} {
 		if got := IsOtherVersion(title); got != want {
 			t.Errorf("IsOtherVersion(%q) = %v, want %v", title, got, want)
