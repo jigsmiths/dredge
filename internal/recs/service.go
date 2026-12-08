@@ -30,6 +30,7 @@ type Session interface {
 type ListenBrainz interface {
 	Listens(ctx context.Context, user string, since time.Time) ([]listenbrainz.Listen, error)
 	SimilarArtists(ctx context.Context, artistMBID string) ([]listenbrainz.SimilarArtist, error)
+	FreshReleases(ctx context.Context, user string) ([]listenbrainz.Release, error)
 }
 
 type Options struct {
@@ -45,7 +46,7 @@ type Options struct {
 	SyncEvery    time.Duration
 }
 
-var FollowableTypes = []string{DiscoveryType}
+var FollowableTypes = []string{DiscoveryType, RadarType}
 
 type Service struct {
 	opt Options

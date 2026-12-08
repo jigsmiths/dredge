@@ -28,6 +28,10 @@ func (oneListener) SimilarArtists(context.Context, string) ([]listenbrainz.Simil
 	return nil, nil
 }
 
+func (oneListener) FreshReleases(context.Context, string) ([]listenbrainz.Release, error) {
+	return nil, nil
+}
+
 func recsServer(t *testing.T, key string) http.Handler {
 	t.Helper()
 	conn, err := db.Connect(filepath.Join(t.TempDir(), "t.db"))
@@ -54,7 +58,7 @@ func TestRecsSettingsStartWithDefaultsAndNoUsers(t *testing.T) {
 	h := recsServer(t, "k")
 	code, m, raw := call(t, h, "GET", "/api/recs/settings", "", "X-Api-Key", "k")
 	if code != http.StatusOK || m["ready"] != "" || !strings.Contains(raw, `"users":[]`) ||
-		!strings.Contains(raw, `"grace_days":14`) || !strings.Contains(raw, `"dry_run":true`) || !strings.Contains(raw, `"types":["weekly-discovery"]`) {
+		!strings.Contains(raw, `"grace_days":14`) || !strings.Contains(raw, `"dry_run":true`) || !strings.Contains(raw, `"types":["weekly-discovery","release-radar"]`) {
 		t.Errorf("settings: %d %s", code, raw)
 	}
 }

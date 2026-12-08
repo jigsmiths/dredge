@@ -269,6 +269,10 @@ func (f *listenBrainzFake) SimilarArtists(_ context.Context, mbid string) ([]lis
 	return slices.Clone(f.similar[mbid]), nil
 }
 
+func (f *listenBrainzFake) FreshReleases(context.Context, string) ([]listenbrainz.Release, error) {
+	return nil, nil
+}
+
 func (f *listenBrainzFake) Playlist(context.Context, string) (*listenbrainz.Playlist, error) {
 	return nil, errors.New("listenbrainz: playlist not found")
 }
@@ -318,6 +322,10 @@ func (c *catalogue) ArtistTopTracks(_ context.Context, mbid string) ([]track.Tra
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	return slices.Clone(c.tops[mbid]), nil
+}
+
+func (c *catalogue) ReleaseTracks(context.Context, string) ([]track.Track, error) {
+	return nil, nil
 }
 
 func (c *catalogue) Search(_ context.Context, q string, _ int) ([]match.Candidate, error) {

@@ -26,6 +26,7 @@ const (
 	requestTimeout = 15 * time.Second
 	searchLimit    = 25
 	topLimit       = 10
+	albumLimit     = 100
 	codeNoData     = 800
 )
 
@@ -73,11 +74,15 @@ type result struct {
 		Name string `json:"name"`
 	} `json:"artist"`
 	Album struct {
+		ID    int64  `json:"id"`
 		Title string `json:"title"`
 	} `json:"album"`
+	Rank int `json:"rank"`
 }
 
+// page is a list in Data, or one result when the address names a single track.
 type page struct {
+	result
 	Data  []result `json:"data"`
 	Error *struct {
 		Type    string `json:"type"`
@@ -151,37 +156,68 @@ func (c *Client) TopTracks(ctx context.Context, artistID string) ([]track.Track,
 }
 
 func (c *Client) list(ctx context.Context, u string) ([]result, error) {
+	p, err := c.fetch(ctx, u)
+	return p.Data, err
+}
+
+func (c *Client) fetch(ctx context.Context, u string) (page, error) {
 	var lastErr error
 	var wait time.Duration
 	for attempt := 1; attempt <= maxAttempts; attempt++ {
 		if attempt > 1 {
 			if err := c.sleep(ctx, wait); err != nil {
-				return nil, err
+				return page{}, err
 			}
 		}
 		wait = time.Duration(attempt) * 200 * time.Millisecond
 		p, status, resp, err := c.get(ctx, u)
 		switch {
 		case err != nil && ctx.Err() != nil:
-			return nil, err
+			return page{}, err
 		case err != nil:
 			lastErr = err
 		case status == http.StatusOK && p.Error == nil:
-			return p.Data, nil
+			return p, nil
 		case status == http.StatusOK && p.Error.Code == 4: // quota exceeded: Deezer allows 50 requests per 5s
 			lastErr = fmt.Errorf("deezer: %s", p.Error.Message)
 		case status == http.StatusOK && p.Error.Code == codeNoData:
-			return nil, errNoData
+			return page{}, errNoData
 		case status == http.StatusOK:
-			return nil, fmt.Errorf("deezer: %s", p.Error.Message)
+			return page{}, fmt.Errorf("deezer: %s", p.Error.Message)
 		case httpretry.Transient(status):
 			wait = httpretry.Wait(resp, wait)
 			lastErr = fmt.Errorf("deezer: HTTP %d", status)
 		default:
-			return nil, fmt.Errorf("deezer: HTTP %d", status)
+			return page{}, fmt.Errorf("deezer: HTTP %d", status)
 		}
 	}
-	return nil, lastErr
+	return page{}, lastErr
+}
+
+// AlbumRanks returns Deezer's play rank, by ISRC, of every track on the album
+// that holds the given ISRC. It is empty when Deezer has no such track.
+func (c *Client) AlbumRanks(ctx context.Context, isrc string) (map[string]int, error) {
+	p, err := c.fetch(ctx, c.api+"/track/isrc:"+url.PathEscape(isrc))
+	if errors.Is(err, errNoData) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	rs, err := c.list(ctx, fmt.Sprintf("%s/album/%d/tracks?limit=%d", c.api, p.Album.ID, albumLimit))
+	if errors.Is(err, errNoData) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	ranks := make(map[string]int, len(rs))
+	for _, r := range rs {
+		if id := strings.ToUpper(strings.TrimSpace(r.ISRC)); id != "" {
+			ranks[id] = r.Rank
+		}
+	}
+	return ranks, nil
 }
 
 func (c *Client) get(ctx context.Context, u string) (page, int, *http.Response, error) {

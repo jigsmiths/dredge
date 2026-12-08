@@ -49,6 +49,12 @@ test("weekly discovery is followed from the start and says where its tracks come
   expect(screen.getByText(/dredge makes Weekly Discovery itself/)).toBeTruthy();
 });
 
+test("the form says what goes into a release radar", async () => {
+  render(App);
+  await screen.findByRole("checkbox", { name: "Weekly Discovery" });
+  expect(screen.getByText(/Release Radar takes one song from each new release/)).toBeTruthy();
+});
+
 test("a new user needs a password", async () => {
   const user = userEvent.setup();
   render(App);

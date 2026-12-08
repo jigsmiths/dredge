@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -157,6 +158,16 @@ type fakeListenBrainz struct {
 	similar map[string][]listenbrainz.SimilarArtist
 	since   []time.Time
 	looking func()
+	fresh   map[string][]listenbrainz.Release
+}
+
+func (f *fakeListenBrainz) FreshReleases(_ context.Context, user string) ([]listenbrainz.Release, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.err != nil {
+		return nil, f.err
+	}
+	return slices.Clone(f.fresh[user]), nil
 }
 
 func (f *fakeListenBrainz) Listens(_ context.Context, user string, since time.Time) ([]listenbrainz.Listen, error) {
@@ -214,6 +225,16 @@ type fakeCatalogue struct {
 	mu    sync.Mutex
 	top   map[string][]track.Track
 	asked []string
+
+	releases      map[string][]track.Track
+	releasesAsked []string
+}
+
+func (f *fakeCatalogue) ReleaseTracks(_ context.Context, mbid string) ([]track.Track, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.releasesAsked = append(f.releasesAsked, mbid)
+	return f.releases[mbid], nil
 }
 
 func (f *fakeCatalogue) ArtistTopTracks(_ context.Context, mbid string) ([]track.Track, error) {
@@ -244,7 +265,7 @@ func newRig(t *testing.T) *rig {
 	t.Cleanup(func() { _ = conn.Close() })
 	r := &rig{t: t, conn: conn, root: t.TempDir(), nd: newNavidrome()}
 	r.lb = &fakeListenBrainz{users: map[string]bool{"alice-lb": true, "bob-lb": true}}
-	r.cat = &fakeCatalogue{top: map[string][]track.Track{}}
+	r.cat = &fakeCatalogue{top: map[string][]track.Track{}, releases: map[string][]track.Track{}}
 	r.lib = &fakeLibrary{owned: map[string]bool{}}
 	r.jobs = jobs.NewManager(jobs.NewStore(conn), jobs.Deps{})
 	r.s = New(Options{

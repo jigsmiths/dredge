@@ -28,6 +28,8 @@ const (
 
 type Catalogue interface {
 	ArtistTopTracks(ctx context.Context, artistMBID string) ([]track.Track, error)
+	// ReleaseTracks returns a release's tracks, best known first.
+	ReleaseTracks(ctx context.Context, releaseMBID string) ([]track.Track, error)
 }
 
 type Library interface {
@@ -202,15 +204,15 @@ func weekRand(lbUser string, now time.Time) *rand.Rand {
 	return rand.New(rand.NewPCG(seed, ^seed))
 }
 
-func mixName(lbUser string, now time.Time) string {
-	return "Weekly Discovery for " + lbUser + ", week of " + weekOf(now).Format("2006-01-02 Mon")
+func mixName(title, lbUser string, now time.Time) string {
+	return title + " for " + lbUser + ", week of " + weekOf(now).Format("2006-01-02 Mon")
 }
 
 type mixChoice struct {
 	link, name string
 }
 
-func (s *Service) latestMix(ctx context.Context, u User, cur Current, now time.Time) (mixChoice, bool, error) {
+func (s *Service) latestMix(ctx context.Context, u User, patch string, cur Current, now time.Time) (mixChoice, bool, error) {
 	if cur.Playlist != "" {
 		made, ok, err := s.st.mixMadeAt(ctx, cur.Playlist)
 		if err != nil {
@@ -220,11 +222,15 @@ func (s *Service) latestMix(ctx context.Context, u User, cur Current, now time.T
 			return mixChoice{cur.Playlist, cur.Name}, true, nil
 		}
 	}
-	picks, err := s.discover(ctx, u, now)
+	build, title := s.discover, "Weekly Discovery"
+	if patch == RadarType {
+		build, title = s.radar, "Release Radar"
+	}
+	picks, err := build(ctx, u, now)
 	if err != nil || len(picks) == 0 {
 		return mixChoice{}, false, err
 	}
-	name := mixName(u.ListenBrainzUser, now)
+	name := mixName(title, u.ListenBrainzUser, now)
 	id, err := s.st.saveMix(ctx, u.ID, name, now, picks)
 	if err != nil {
 		return mixChoice{}, false, err
