@@ -140,51 +140,6 @@ var (
 	errNotFound = errors.New("listenbrainz: not found")
 )
 
-type Summary struct {
-	ID    string
-	Name  string
-	Patch string
-	Date  time.Time
-}
-
-func (c *Client) CreatedFor(ctx context.Context, user string) ([]Summary, error) {
-	var doc struct {
-		Playlists []struct {
-			Playlist struct {
-				Identifier string    `json:"identifier"`
-				Title      string    `json:"title"`
-				Date       time.Time `json:"date"`
-				Extension  map[string]struct {
-					AdditionalMetadata struct {
-						AlgorithmMetadata struct {
-							SourcePatch string `json:"source_patch"`
-						} `json:"algorithm_metadata"`
-					} `json:"additional_metadata"`
-				} `json:"extension"`
-			} `json:"playlist"`
-		} `json:"playlists"`
-	}
-	err := c.get(ctx, "/1/user/"+url.PathEscape(user)+"/playlists/createdfor?count=25", &doc)
-	if errors.Is(err, errNotFound) {
-		return nil, ErrNoUser
-	}
-	if err != nil {
-		return nil, err
-	}
-	var out []Summary
-	for _, p := range doc.Playlists {
-		id, err := ParseURL(p.Playlist.Identifier)
-		if err != nil {
-			continue
-		}
-		out = append(out, Summary{
-			ID: id, Name: p.Playlist.Title, Date: p.Playlist.Date,
-			Patch: p.Playlist.Extension[playlistExt].AdditionalMetadata.AlgorithmMetadata.SourcePatch,
-		})
-	}
-	return out, nil
-}
-
 func (c *Client) Playlist(ctx context.Context, id string) (*Playlist, error) {
 	var doc jspf
 	err := c.get(ctx, "/1/playlist/"+url.PathEscape(id), &doc)

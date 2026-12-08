@@ -21,14 +21,14 @@ var (
 	wedding   = song("Ashe", "Stop The Wedding")
 )
 
-const weekly = "weekly-exploration"
+const weekly = "weekly-discovery"
 
 func trash(t track.Track) string { return ".dredge-trash/" + path(t) }
 
 func TestANewUserGetsTheirWeeklyPlaylistInNavidrome(t *testing.T) {
 	w := newWorld(t)
 	w.cat.stock(barracuda, uprising, jolene)
-	w.lb.publish("alice-lb", weekly, day(0), barracuda, uprising, jolene)
+	w.mayDiscover("alice-lb", barracuda, uprising, jolene)
 
 	w.addUser("alice")
 	if st := w.status(); !st.On || len(st.Users) != 1 || len(st.Users[0].Playlists) != 0 {
@@ -48,7 +48,7 @@ func TestANewUserGetsTheirWeeklyPlaylistInNavidrome(t *testing.T) {
 
 	w.sync()
 	p := w.onlyList("alice")
-	if p.Name != "Weekly Exploration (alice)" || !p.Public || p.Owner != "alice" {
+	if p.Name != "Weekly Discovery (alice)" || !p.Public || p.Owner != "alice" {
 		t.Errorf("playlist = %+v", p)
 	}
 	w.wantList("alice", barracuda, uprising, jolene)
@@ -93,9 +93,9 @@ func TestBadDetailsAreRefusedAndNothingIsStored(t *testing.T) {
 
 func TestTwoUsersWhoseListsShareATrackShareOneFile(t *testing.T) {
 	w := newWorld(t)
-	w.cat.stock(barracuda, uprising, jolene)
-	w.lb.publish("alice-lb", weekly, day(0), barracuda, uprising)
-	w.lb.publish("bob-lb", weekly, day(0), uprising, jolene)
+	w.cat.stock(barracuda, uprising, jolene, heroes)
+	w.mayDiscover("alice-lb", barracuda, uprising)
+	w.mayDiscover("bob-lb", uprising, jolene)
 	w.addUser("alice")
 	w.addUser("bob")
 	w.check()
@@ -110,12 +110,13 @@ func TestTwoUsersWhoseListsShareATrackShareOneFile(t *testing.T) {
 	}
 	w.wantList("alice", barracuda, uprising)
 	w.wantList("bob", uprising, jolene)
-	if a, b := w.onlyList("alice"), w.onlyList("bob"); a.ID == b.ID || a.Name != "Weekly Exploration (alice)" || b.Name != "Weekly Exploration (bob)" {
+	if a, b := w.onlyList("alice"), w.onlyList("bob"); a.ID == b.ID || a.Name != "Weekly Discovery (alice)" || b.Name != "Weekly Discovery (bob)" {
 		t.Errorf("playlists = %+v and %+v", a, b)
 	}
 
 	w.settings(false)
-	w.lb.publish("alice-lb", weekly, day(7), jolene)
+	w.aWeekPasses()
+	w.mayDiscover("alice-lb", heroes)
 	w.check()
 	w.sync()
 	w.mustExpire(day(7))
@@ -128,46 +129,15 @@ func TestTwoUsersWhoseListsShareATrackShareOneFile(t *testing.T) {
 	}
 }
 
-func TestATrackTheLibraryAlreadyHadIsNeverOnTrial(t *testing.T) {
-	w := newWorld(t)
-	w.cat.stock(barracuda, uprising)
-	w.spot.lists[spotifyList] = &spotify.Collection{Kind: spotify.KindPlaylist, Name: "Mine", Tracks: []track.Track{barracuda}}
-	if _, _, err := w.jobs.Submit(context.Background(), "https://open.spotify.com/playlist/"+spotifyList); err != nil {
-		t.Fatal(err)
-	}
-	w.settle()
-
-	w.lb.publish("alice-lb", weekly, day(0), barracuda, uprising)
-	w.addUser("alice")
-	w.settings(false)
-	w.check()
-	w.sync()
-	w.wantList("alice", barracuda, uprising)
-	if ps := w.provisional(); len(ps) != 1 || ps[path(uprising)].Path == "" {
-		t.Fatalf("provisional = %+v, want only the track fetched for the recommendation", ps)
-	}
-
-	w.lb.publish("alice-lb", weekly, day(7), jolene)
-	w.check()
-	for _, d := range []int{7, 21, 60, 400} {
-		w.mustExpire(day(d))
-	}
-	if !w.exists(path(barracuda)) {
-		t.Error("a track the library had before any recommendation was removed")
-	}
-	if w.exists(path(uprising)) {
-		t.Error("the track on trial is still there after a year")
-	}
-}
-
 func TestATrackThatArrivesDaysLaterStillJoinsThePlaylist(t *testing.T) {
 	w := newWorld(t)
 	w.cat.stock(barracuda)
 	w.cat.know(uprising)
-	link := w.lb.publish("alice-lb", weekly, day(0), barracuda, uprising, wedding)
+	w.mayDiscover("alice-lb", barracuda, uprising, wedding)
 	w.addUser("alice")
 	w.check()
 	w.sync()
+	link := w.status().Users[0].Playlists[0].Playlist
 	w.wantList("alice", barracuda)
 	if got := w.wanted(); !slices.Equal(got, []string{"Stop The Wedding", "Uprising"}) {
 		t.Fatalf("wanted = %v", got)
@@ -197,7 +167,7 @@ func TestATrackThatArrivesDaysLaterStillJoinsThePlaylist(t *testing.T) {
 func TestNextWeekReplacesTheSameNavidromePlaylist(t *testing.T) {
 	w := newWorld(t)
 	w.cat.stock(barracuda, uprising, jolene, heroes)
-	w.lb.publish("alice-lb", weekly, day(0), barracuda, uprising)
+	w.mayDiscover("alice-lb", barracuda, uprising)
 	w.addUser("alice")
 	w.check()
 	w.sync()
@@ -207,24 +177,25 @@ func TestNextWeekReplacesTheSameNavidromePlaylist(t *testing.T) {
 	w.nd.lists[first.ID].Name = "Alice's finds"
 	w.nd.mu.Unlock()
 
-	w.lb.publish("alice-lb", weekly, day(7), jolene, heroes, uprising)
+	w.aWeekPasses()
+	w.mayDiscover("alice-lb", jolene, heroes)
 	w.check()
 	w.sync()
 	p := w.onlyList("alice")
 	if p.ID != first.ID || p.Name != "Alice's finds" || !p.Public {
 		t.Errorf("playlist = %+v, want the same one, still under the name alice gave it", p)
 	}
-	w.wantList("alice", jolene, heroes, uprising)
+	w.wantList("alice", jolene, heroes)
 
 	w.check()
 	w.sync()
-	w.wantList("alice", jolene, heroes, uprising)
+	w.wantList("alice", jolene, heroes)
 }
 
 func TestTheLifeOfAFileNobodyKept(t *testing.T) {
 	w := newWorld(t)
 	w.cat.stock(barracuda, uprising)
-	w.lb.publish("alice-lb", weekly, day(0), barracuda)
+	w.mayDiscover("alice-lb", barracuda)
 	w.addUser("alice")
 	w.check()
 	w.sync()
@@ -235,7 +206,8 @@ func TestTheLifeOfAFileNobodyKept(t *testing.T) {
 		t.Fatal("a file in the current playlist is due or gone")
 	}
 
-	w.lb.publish("alice-lb", weekly, day(7), uprising)
+	w.aWeekPasses()
+	w.mayDiscover("alice-lb", uprising)
 	w.check()
 	w.sync()
 	w.mustExpire(day(7))
@@ -281,9 +253,9 @@ func TestTheLifeOfAFileNobodyKept(t *testing.T) {
 
 func TestAStarByEitherUserKeepsAFileForGood(t *testing.T) {
 	w := newWorld(t)
-	w.cat.stock(barracuda, uprising, jolene, heroes)
-	w.lb.publish("alice-lb", weekly, day(0), barracuda, uprising, jolene)
-	w.lb.publish("bob-lb", weekly, day(0), heroes)
+	w.cat.stock(barracuda, uprising, jolene, heroes, wedding)
+	w.mayDiscover("alice-lb", barracuda, uprising, jolene)
+	w.mayDiscover("bob-lb", heroes)
 	w.addUser("alice")
 	w.addUser("bob")
 	w.settings(false)
@@ -292,7 +264,8 @@ func TestAStarByEitherUserKeepsAFileForGood(t *testing.T) {
 
 	w.nd.star("bob", path(barracuda))
 
-	w.lb.publish("alice-lb", weekly, day(7), heroes)
+	w.aWeekPasses()
+	w.mayDiscover("alice-lb", wedding)
 	w.check()
 	w.sync()
 	w.mustExpire(day(7))
@@ -328,7 +301,7 @@ func TestAStarByEitherUserKeepsAFileForGood(t *testing.T) {
 func TestAskingForATrackOnTrialKeepsIt(t *testing.T) {
 	w := newWorld(t)
 	w.cat.stock(barracuda, uprising, jolene)
-	w.lb.publish("alice-lb", weekly, day(0), barracuda, uprising, jolene)
+	w.mayDiscover("alice-lb", barracuda, uprising, jolene)
 	w.addUser("alice")
 	w.settings(false)
 	w.check()
@@ -346,7 +319,8 @@ func TestAskingForATrackOnTrialKeepsIt(t *testing.T) {
 		t.Fatalf("files = %v, want no second copies", got)
 	}
 
-	w.lb.publish("alice-lb", weekly, day(7), heroes)
+	w.aWeekPasses()
+	w.mayDiscover("alice-lb", heroes)
 	w.check()
 	for _, d := range []int{7, 21, 60} {
 		w.mustExpire(day(d))
@@ -363,14 +337,15 @@ func TestNothingIsRemovedWhenDredgeCannotBeSure(t *testing.T) {
 	unlisted := func(t *testing.T) *world {
 		w := newWorld(t)
 		w.cat.stock(barracuda, uprising, jolene)
-		w.lb.publish("alice-lb", weekly, day(0), barracuda)
-		w.lb.publish("bob-lb", weekly, day(0), jolene)
+		w.mayDiscover("alice-lb", barracuda)
+		w.mayDiscover("bob-lb", jolene)
 		w.addUser("alice")
 		w.addUser("bob")
 		w.settings(false)
 		w.check()
 		w.sync()
-		w.lb.publish("alice-lb", weekly, day(7), uprising)
+		w.aWeekPasses()
+		w.mayDiscover("alice-lb", uprising)
 		w.check()
 		w.sync()
 		w.mustExpire(day(7))
@@ -409,13 +384,14 @@ func TestNothingIsRemovedWhenDredgeCannotBeSure(t *testing.T) {
 		w := newWorld(t)
 		w.nd.mountPrefix = "music/"
 		w.cat.stock(barracuda, uprising)
-		w.lb.publish("alice-lb", weekly, day(0), barracuda)
+		w.mayDiscover("alice-lb", barracuda)
 		w.addUser("alice")
 		w.settings(false)
 		w.check()
 		w.sync()
 		w.nd.star("alice", path(barracuda))
-		w.lb.publish("alice-lb", weekly, day(7), uprising)
+		w.aWeekPasses()
+		w.mayDiscover("alice-lb", uprising)
 		w.check()
 		w.mustExpire(day(7))
 		w.mustExpire(day(60))
@@ -467,7 +443,7 @@ func TestNothingIsRemovedWhenDredgeCannotBeSure(t *testing.T) {
 		w.cat.mu.Lock()
 		w.cat.hold, w.cat.waiting = hold, waiting
 		w.cat.mu.Unlock()
-		w.lb.publish("alice-lb", weekly, day(0), barracuda, uprising)
+		w.mayDiscover("alice-lb", barracuda, uprising)
 		w.addUser("alice")
 		w.settings(false)
 		if err := w.recs.Poll(context.Background()); err != nil {
@@ -500,8 +476,8 @@ func TestNothingIsRemovedWhenDredgeCannotBeSure(t *testing.T) {
 func TestRemovingAUser(t *testing.T) {
 	w := newWorld(t)
 	w.cat.stock(barracuda, uprising, jolene)
-	w.lb.publish("alice-lb", weekly, day(0), barracuda, uprising)
-	w.lb.publish("bob-lb", weekly, day(0), uprising, jolene)
+	w.mayDiscover("alice-lb", barracuda, uprising)
+	w.mayDiscover("bob-lb", uprising, jolene)
 	w.addUser("alice")
 	w.addUser("bob")
 	w.settings(false)
@@ -516,7 +492,8 @@ func TestRemovingAUser(t *testing.T) {
 		t.Fatalf("users = %+v", st.Users)
 	}
 
-	w.lb.publish("alice-lb", weekly, day(7), jolene)
+	w.aWeekPasses()
+	w.mayDiscover("alice-lb", heroes)
 	w.check()
 	w.sync()
 	if p := w.onlyList("alice"); p.ID != alices.ID || !slices.Equal(p.SongIDs, alices.SongIDs) {

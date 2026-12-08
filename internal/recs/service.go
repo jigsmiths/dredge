@@ -27,7 +27,6 @@ type Session interface {
 }
 
 type ListenBrainz interface {
-	CreatedFor(ctx context.Context, user string) ([]listenbrainz.Summary, error)
 	Listens(ctx context.Context, user string, since time.Time) ([]listenbrainz.Listen, error)
 	SimilarArtists(ctx context.Context, artistMBID string) ([]listenbrainz.SimilarArtist, error)
 }
@@ -45,7 +44,7 @@ type Options struct {
 	SyncEvery    time.Duration
 }
 
-var FollowableTypes = []string{"weekly-exploration", "weekly-jams", "daily-jams", DiscoveryType}
+var FollowableTypes = []string{DiscoveryType}
 
 type Service struct {
 	opt Options
@@ -153,7 +152,7 @@ func (s *Service) SaveUser(ctx context.Context, in UserInput) (User, error) {
 	} else if err != nil {
 		return User{}, invalid("Navidrome could not be reached: %v", err)
 	}
-	if _, err := s.opt.ListenBrainz.CreatedFor(ctx, u.ListenBrainzUser); errors.Is(err, listenbrainz.ErrNoUser) {
+	if _, err := s.opt.ListenBrainz.Listens(ctx, u.ListenBrainzUser, s.now()); errors.Is(err, listenbrainz.ErrNoUser) {
 		return User{}, invalid("ListenBrainz has no user %q", u.ListenBrainzUser)
 	} else if err != nil {
 		return User{}, invalid("ListenBrainz could not be reached: %v", err)

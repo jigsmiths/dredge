@@ -7,7 +7,7 @@ dredge downloads singles, albums and Spotify or ListenBrainz playlists as tagged
 
 - Skips what the library already has and never overwrites a file.
 - Keeps a wanted list for tracks the catalogue lacks, and can look for them on Soulseek through [slskd](https://github.com/slskd/slskd).
-- Follows each Navidrome user's ListenBrainz recommendation playlists, or makes a weekly one itself, and removes the tracks nobody kept.
+- Makes each Navidrome user a weekly playlist of new music from their ListenBrainz listens, and removes the tracks nobody kept.
 
 Spotify and Monochrome are unofficial APIs and can change without notice.
 
@@ -55,7 +55,7 @@ Without `DREDGE_API_KEY` every `/api` route is open, so keep dredge on a private
 
 Set `DREDGE_NAVIDROME_URL`, `DREDGE_SECRET_KEY` and `DREDGE_API_KEY`, then open "recommendations" on the web page. Add each Navidrome user with their password and ListenBrainz username. dredge and Navidrome must see the library under the same root folder.
 
-dredge downloads each user's newest playlist and keeps a public Navidrome playlist such as `Weekly Exploration (alice)`. Star a track in Navidrome to keep it. Only a star on the track itself counts, not one on its album or artist, a rating or a place in your own playlist. dredge only logs what it would remove until you switch off dry run on the page.
+dredge downloads each user's newest playlist and keeps a public Navidrome playlist such as `Weekly Discovery (alice)`. Star a track in Navidrome to keep it. Only a star on the track itself counts, not one on its album or artist, a rating or a place in your own playlist. dredge only logs what it would remove until you switch off dry run on the page.
 
 The [reference](docs/reference.md) has the API, the library layout and the removal rules.
 

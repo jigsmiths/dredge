@@ -23,29 +23,29 @@ test("adding a user sends the labelled fields and the checked playlists", async 
   await user.type(screen.getByLabelText("Navidrome password"), "secret");
   await user.type(screen.getByRole("textbox", { name: "ListenBrainz username" }), "alexlb");
 
-  const exploration = screen.getByRole("checkbox", { name: "Weekly Exploration" });
-  const jams = screen.getByRole("checkbox", { name: "Weekly Jams" });
-  expect(exploration.getAttribute("aria-checked")).toBe("true");
-  jams.focus();
+  const discovery = screen.getByRole("checkbox", { name: "Weekly Discovery" });
+  const daily = screen.getByRole("checkbox", { name: "Daily Discovery" });
+  expect(discovery.getAttribute("aria-checked")).toBe("true");
+  daily.focus();
   await user.keyboard(" ");
-  expect(jams.getAttribute("aria-checked")).toBe("true");
-  exploration.focus();
+  expect(daily.getAttribute("aria-checked")).toBe("true");
+  discovery.focus();
   await user.keyboard(" ");
-  expect(exploration.getAttribute("aria-checked")).toBe("false");
+  expect(discovery.getAttribute("aria-checked")).toBe("false");
 
   await user.click(screen.getByRole("button", { name: "Save" }));
   await waitFor(() =>
     expect(fakeApi.saveRecUser).toHaveBeenCalledWith(
-      { navidrome_user: "alex", navidrome_password: "secret", listenbrainz_user: "alexlb", follow: ["weekly-jams"] },
+      { navidrome_user: "alex", navidrome_password: "secret", listenbrainz_user: "alexlb", follow: ["daily-discovery"] },
       undefined,
     ),
   );
 });
 
-test("weekly discovery can be followed and says where its tracks come from", async () => {
+test("weekly discovery is followed from the start and says where its tracks come from", async () => {
   render(App);
   const discovery = await screen.findByRole("checkbox", { name: "Weekly Discovery" });
-  expect(discovery.getAttribute("aria-checked")).toBe("false");
+  expect(discovery.getAttribute("aria-checked")).toBe("true");
   expect(screen.getByText(/dredge makes Weekly Discovery itself/)).toBeTruthy();
 });
 

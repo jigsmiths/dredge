@@ -40,9 +40,9 @@ export const doneJob: JobDetail = {
 
 export const recConfig = (): RecConfig => ({
   ready: "",
-  types: ["weekly-exploration", "weekly-jams", "weekly-discovery"],
+  types: ["weekly-discovery", "daily-discovery"],
   settings: { grace_days: 14, dry_run: false, check_interval: "6h" },
-  users: [{ id: 3, navidrome_user: "sam", listenbrainz_user: "samlb", follow: ["weekly-exploration"] }],
+  users: [{ id: 3, navidrome_user: "sam", listenbrainz_user: "samlb", follow: ["weekly-discovery"] }],
 });
 
 export const recStatus = (): RecStatus => ({
