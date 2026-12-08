@@ -38,6 +38,30 @@ func TestMoveWithoutReplacingRefusesAnExistingDestination(t *testing.T) {
 	}
 }
 
+func TestAMoveThatCannotRemoveTheSourceLeavesNoSecondCopy(t *testing.T) {
+	if os.Getuid() == 0 {
+		t.Skip("root can remove from a read-only folder")
+	}
+	from, to := t.TempDir(), t.TempDir()
+	src, dst := filepath.Join(from, "src"), filepath.Join(to, "dst")
+	if err := os.WriteFile(src, []byte("new"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(from, 0o555); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(from, 0o755) })
+	if err := MoveWithoutReplacing(src, dst); err == nil {
+		t.Fatal("want an error when the source cannot be removed")
+	}
+	if _, err := os.Lstat(dst); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("a copy was left at the destination: %v", err)
+	}
+	if _, err := os.Stat(src); err != nil {
+		t.Errorf("source is gone: %v", err)
+	}
+}
+
 func TestAlbumPath(t *testing.T) {
 	tests := []struct {
 		name string
