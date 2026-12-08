@@ -164,6 +164,30 @@ func TestAFileOfTheWrongLengthIsNotFiled(t *testing.T) {
 	r.waitWanted("checked", func(ws map[string]Wanted) bool { return ws["Stop The Wedding!"].CheckedAt != nil })
 }
 
+func TestFilingNeverReplacesWhatTheCheckDidNotSee(t *testing.T) {
+	r := newRig(t)
+	dst := filepath.Join(r.root, "Singles/Ashe/Stop The Wedding!.flac")
+	if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Join(r.root, "elsewhere.flac"), dst); err != nil {
+		t.Skip("no symlinks here:", err)
+	}
+	src := filepath.Join(t.TempDir(), "from soulseek.flac")
+	if err := os.WriteFile(src, flacOfLength(198000), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := r.m.file(context.Background(), stopTheWedding, src); err == nil {
+		t.Error("want an error: something is at the path")
+	}
+	if fi, err := os.Lstat(dst); err != nil || fi.Mode()&os.ModeSymlink == 0 {
+		t.Errorf("what was at the path was replaced: %v, %v", fi, err)
+	}
+	if left, _ := os.ReadDir(filepath.Dir(dst)); len(left) != 1 {
+		t.Errorf("folder holds %d entries, want only what was there", len(left))
+	}
+}
+
 func TestOnlyAWantedTrackWithALengthGoesToSoulseek(t *testing.T) {
 	s := &fakeSoulseek{t: t, ms: 198000}
 	r := newRig(t)

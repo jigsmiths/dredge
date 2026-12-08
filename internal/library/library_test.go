@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/binary"
 	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -17,6 +18,49 @@ import (
 )
 
 var layout = Layout{Root: filepath.FromSlash("/music"), SinglesDir: "Singles"}
+
+func TestMoveWithoutReplacingRefusesAnExistingDestination(t *testing.T) {
+	dir := t.TempDir()
+	src, dst := filepath.Join(dir, "src"), filepath.Join(dir, "dst")
+	for p, c := range map[string]string{src: "new", dst: "old"} {
+		if err := os.WriteFile(p, []byte(c), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := MoveWithoutReplacing(src, dst); !errors.Is(err, fs.ErrExist) {
+		t.Fatalf("err = %v, want fs.ErrExist when the destination exists", err)
+	}
+	if got, _ := os.ReadFile(dst); string(got) != "old" {
+		t.Errorf("destination = %q, want it untouched", got)
+	}
+	if _, err := os.Stat(src); err != nil {
+		t.Errorf("source is gone: %v", err)
+	}
+}
+
+func TestAMoveThatCannotRemoveTheSourceLeavesNoSecondCopy(t *testing.T) {
+	if os.Getuid() == 0 {
+		t.Skip("root can remove from a read-only folder")
+	}
+	from, to := t.TempDir(), t.TempDir()
+	src, dst := filepath.Join(from, "src"), filepath.Join(to, "dst")
+	if err := os.WriteFile(src, []byte("new"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(from, 0o555); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(from, 0o755) })
+	if err := MoveWithoutReplacing(src, dst); err == nil {
+		t.Fatal("want an error when the source cannot be removed")
+	}
+	if _, err := os.Lstat(dst); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("a copy was left at the destination: %v", err)
+	}
+	if _, err := os.Stat(src); err != nil {
+		t.Errorf("source is gone: %v", err)
+	}
+}
 
 func TestAlbumPath(t *testing.T) {
 	tests := []struct {

@@ -303,6 +303,28 @@ func TestAnExistingFileIsNeverOverwritten(t *testing.T) {
 	}
 }
 
+func TestPlacingNeverReplacesWhatTheCheckDidNotSee(t *testing.T) {
+	opt, root := setup(t)
+	dst := filepath.Join(root, "Singles", "Heart", "Barracuda.flac")
+	if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Join(root, "elsewhere.flac"), dst); err != nil {
+		t.Skip("no symlinks here:", err)
+	}
+	src := &fakeSource{stocked: map[string]bool{"I": true}}
+	res := Run(context.Background(), []resolve.Item{need("I", "Barracuda", "Heart")}, src, &fakeRecorder{}, opt)
+	if res[0].Outcome == Downloaded {
+		t.Errorf("result = %+v, want the path reported as taken", res[0])
+	}
+	if fi, err := os.Lstat(dst); err != nil || fi.Mode()&os.ModeSymlink == 0 {
+		t.Errorf("what was at the path was replaced: %v, %v", fi, err)
+	}
+	if got := files(t, root); len(got) != 1 {
+		t.Errorf("files = %v, want only what was there", got)
+	}
+}
+
 func TestNotInTheCatalogue(t *testing.T) {
 	opt, root := setup(t)
 	res := Run(context.Background(), []resolve.Item{need("NOPE", "Barracuda", "Heart")}, &fakeSource{}, &fakeRecorder{}, opt)
