@@ -11,6 +11,7 @@ export type Job = {
   finished_at?: string;
   total: number;
   counts: Record<string, number>;
+  found_later?: number;
   activity?: { downloading: Track[]; recent: LogEvent[] };
 };
 

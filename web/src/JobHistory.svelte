@@ -31,6 +31,8 @@
     count(j, "lossy_only") +
     count(j, "no_match") +
     count(j, "ambiguous");
+  const foundLater = (j: Job) => j.found_later ?? 0;
+  const missing = (j: Job) => problems(j) - foundLater(j);
 
   const finished = (j: Job) => new Date(j.finished_at ?? j.created_at);
 
@@ -76,7 +78,7 @@
         <span class="name">{jobLabel(j)}</span>
         <span class="chip {j.status}">{j.status}</span>
         <span class="muted">
-          {count(j, "done")} downloaded, {count(j, "have")} already had{#if problems(j)}, {problems(j)} not fetched{/if}
+          {count(j, "done")} downloaded, {count(j, "have")} already had{#if foundLater(j)}, {foundLater(j)} found later{/if}{#if missing(j) > 0}, {missing(j)} not fetched{/if}
           · {time(j)}
         </span>
       </a>
