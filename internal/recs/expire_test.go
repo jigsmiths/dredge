@@ -424,25 +424,6 @@ func TestTrashingNeverReplacesAFileAlreadyInTheTrash(t *testing.T) {
 	}
 }
 
-func TestMoveWithoutReplacingRefusesAnExistingDestination(t *testing.T) {
-	dir := t.TempDir()
-	src, dst := filepath.Join(dir, "src"), filepath.Join(dir, "dst")
-	for p, c := range map[string]string{src: "new", dst: "old"} {
-		if err := os.WriteFile(p, []byte(c), 0o644); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if err := moveWithoutReplacing(src, dst); err == nil {
-		t.Fatal("want an error when the destination exists")
-	}
-	if got, _ := os.ReadFile(dst); string(got) != "old" {
-		t.Errorf("destination = %q, want it untouched", got)
-	}
-	if _, err := os.Stat(src); err != nil {
-		t.Errorf("source is gone: %v", err)
-	}
-}
-
 func TestATrashRowWhoseFileNeverArrivedIsForgotten(t *testing.T) {
 	r := expiring(t)
 	if err := r.s.st.trash(context.Background(), ".dredge-trash/Singles/Lost.flac", "Singles/Lost.flac", t0); err != nil {

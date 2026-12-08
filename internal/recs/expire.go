@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/jigsmiths/dredge/internal/jobs"
+	"github.com/jigsmiths/dredge/internal/library"
 	"github.com/jigsmiths/dredge/internal/navidrome"
 )
 
@@ -207,17 +208,6 @@ func sameFileDredgeWrote(fi fs.FileInfo, p jobs.Provisional) bool {
 	return fi.Mode().IsRegular() && fi.Size() == p.Size
 }
 
-func moveWithoutReplacing(src, dst string) error {
-	if err := os.Link(src, dst); err != nil {
-		return err
-	}
-	if err := os.Remove(src); err != nil {
-		_ = os.Remove(dst)
-		return err
-	}
-	return nil
-}
-
 func (s *Service) belowLibraryRootAndSinglesFolder(dir string) bool {
 	root := filepath.Clean(s.opt.Layout.Root)
 	return dir != filepath.Join(root, s.opt.Layout.SinglesDir) && strings.HasPrefix(dir, root+string(filepath.Separator))
@@ -265,7 +255,7 @@ func (s *Service) toTrash(ctx context.Context, rel, file string, now time.Time) 
 	if err := s.st.trash(ctx, trashRel, rel, now); err != nil {
 		return err
 	}
-	if err := moveWithoutReplacing(file, dst); err != nil {
+	if err := library.MoveWithoutReplacing(file, dst); err != nil {
 		_ = s.st.untrash(ctx, trashRel)
 		return fmt.Errorf("moving %s to the trash: %w", rel, err)
 	}

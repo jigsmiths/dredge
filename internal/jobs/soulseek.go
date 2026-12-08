@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -215,7 +216,9 @@ func (m *Manager) file(ctx context.Context, t track.Track, src string) (string, 
 	if err := tmp.Close(); err != nil {
 		return "", 0, err
 	}
-	if err := os.Rename(tmp.Name(), dst); err != nil {
+	if err := library.MoveWithoutReplacing(tmp.Name(), dst); errors.Is(err, fs.ErrExist) {
+		return "", 0, fmt.Errorf("a file is already at %s", dst)
+	} else if err != nil {
 		return "", 0, err
 	}
 	placed = true

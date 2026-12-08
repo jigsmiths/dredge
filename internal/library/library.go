@@ -209,6 +209,19 @@ func Exists(path string) bool {
 	return err == nil
 }
 
+// MoveWithoutReplacing fails with fs.ErrExist when anything is at dst, even
+// if it appeared after the caller looked.
+func MoveWithoutReplacing(src, dst string) error {
+	if err := os.Link(src, dst); err != nil {
+		return err
+	}
+	if err := os.Remove(src); err != nil {
+		_ = os.Remove(dst)
+		return err
+	}
+	return nil
+}
+
 type row struct{ path, artists string }
 
 func (x *Index) rows(ctx context.Context, where string, arg string) ([]row, error) {

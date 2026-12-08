@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -153,11 +154,8 @@ func (c *sharedCooldown) wait(ctx context.Context) error {
 	}
 }
 
-// Gate is what runs into one library from one catalogue share: placing a file
-// and a rate limit's pause. The zero value is ready to use.
 type Gate struct {
-	place sync.Mutex
-	cool  sharedCooldown
+	cool sharedCooldown
 }
 
 // Run downloads the Need items with at most Workers at once and returns a
@@ -194,7 +192,7 @@ func (g *Gate) Run(ctx context.Context, items []resolve.Item, src Source, rec Re
 			note("started", false)
 		}
 		began := time.Now()
-		r := one(ctx, it, src, rec, opt, &g.place, &g.cool, note)
+		r := one(ctx, it, src, rec, opt, &g.cool, note)
 		took := time.Since(began)
 		logResult(r, took)
 		if msg, problem := outcomeMsg(r, took); msg != "" {
@@ -260,7 +258,7 @@ func logResult(r Result, took time.Duration) {
 	slog.Log(context.Background(), level, "track finished", args...)
 }
 
-func one(ctx context.Context, it resolve.Item, src Source, rec Recorder, opt Options, place *sync.Mutex, cool *sharedCooldown, note func(string, bool)) Result {
+func one(ctx context.Context, it resolve.Item, src Source, rec Recorder, opt Options, cool *sharedCooldown, note func(string, bool)) Result {
 	if it.Status != resolve.Need {
 		return Result{Item: it, Outcome: Skipped, Path: it.Path}
 	}
@@ -317,13 +315,10 @@ func one(ctx context.Context, it resolve.Item, src Source, rec Recorder, opt Opt
 		}
 	}()
 
-	place.Lock()
-	if library.Exists(dst) {
-		place.Unlock()
+	err = library.MoveWithoutReplacing(tmp, dst)
+	if errors.Is(err, fs.ErrExist) {
 		return taken(it, dst)
 	}
-	err = os.Rename(tmp, dst)
-	place.Unlock()
 	if err != nil {
 		return fail("%w", err)
 	}

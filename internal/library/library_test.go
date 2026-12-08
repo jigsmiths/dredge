@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/binary"
 	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -17,6 +18,25 @@ import (
 )
 
 var layout = Layout{Root: filepath.FromSlash("/music"), SinglesDir: "Singles"}
+
+func TestMoveWithoutReplacingRefusesAnExistingDestination(t *testing.T) {
+	dir := t.TempDir()
+	src, dst := filepath.Join(dir, "src"), filepath.Join(dir, "dst")
+	for p, c := range map[string]string{src: "new", dst: "old"} {
+		if err := os.WriteFile(p, []byte(c), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := MoveWithoutReplacing(src, dst); !errors.Is(err, fs.ErrExist) {
+		t.Fatalf("err = %v, want fs.ErrExist when the destination exists", err)
+	}
+	if got, _ := os.ReadFile(dst); string(got) != "old" {
+		t.Errorf("destination = %q, want it untouched", got)
+	}
+	if _, err := os.Stat(src); err != nil {
+		t.Errorf("source is gone: %v", err)
+	}
+}
 
 func TestAlbumPath(t *testing.T) {
 	tests := []struct {
