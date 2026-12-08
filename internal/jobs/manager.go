@@ -243,15 +243,21 @@ func (m *Manager) Retry(ctx context.Context, id int64) error {
 
 // Stop cancels a queued job or interrupts the one running.
 func (m *Manager) Stop(ctx context.Context, id int64) error {
-	m.mu.Lock()
-	if r, ok := m.running[id]; ok {
-		r.byUser = true
-		r.stop()
-		m.mu.Unlock()
+	if m.stopRunning(id) {
 		return nil
 	}
-	m.mu.Unlock()
 	return m.Cancel(ctx, id)
+}
+
+func (m *Manager) stopRunning(id int64) bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	r, ok := m.running[id]
+	if ok {
+		r.byUser = true
+		r.stop()
+	}
+	return ok
 }
 
 func (m *Manager) poke() {
