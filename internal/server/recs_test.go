@@ -17,14 +17,10 @@ import (
 
 type oneListener struct{}
 
-func (oneListener) CreatedFor(_ context.Context, user string) ([]listenbrainz.Summary, error) {
+func (oneListener) Listens(_ context.Context, user string, _ time.Time) ([]listenbrainz.Listen, error) {
 	if user != "alice-lb" {
 		return nil, listenbrainz.ErrNoUser
 	}
-	return nil, nil
-}
-
-func (oneListener) Listens(context.Context, string, time.Time) ([]listenbrainz.Listen, error) {
 	return nil, nil
 }
 
@@ -58,7 +54,7 @@ func TestRecsSettingsStartWithDefaultsAndNoUsers(t *testing.T) {
 	h := recsServer(t, "k")
 	code, m, raw := call(t, h, "GET", "/api/recs/settings", "", "X-Api-Key", "k")
 	if code != http.StatusOK || m["ready"] != "" || !strings.Contains(raw, `"users":[]`) ||
-		!strings.Contains(raw, `"grace_days":14`) || !strings.Contains(raw, `"dry_run":true`) || !strings.Contains(raw, `"weekly-exploration"`) {
+		!strings.Contains(raw, `"grace_days":14`) || !strings.Contains(raw, `"dry_run":true`) || !strings.Contains(raw, `"types":["weekly-discovery"]`) {
 		t.Errorf("settings: %d %s", code, raw)
 	}
 }
@@ -82,7 +78,7 @@ func TestRecsUsersAreValidatedSavedAndNeverShowAPassword(t *testing.T) {
 	if code, _, _ := call(t, h, "POST", "/api/recs/users", alice, key...); code != http.StatusBadRequest {
 		t.Errorf("the same user twice = %d, want 400", code)
 	}
-	code, m, _ = call(t, h, "PUT", "/api/recs/users/1", `{"navidrome_user":"alice","listenbrainz_user":"alice-lb","follow":["weekly-jams"]}`, key...)
+	code, m, _ = call(t, h, "PUT", "/api/recs/users/1", `{"navidrome_user":"alice","listenbrainz_user":"alice-lb","follow":["weekly-discovery"]}`, key...)
 	if code != http.StatusOK || len(m["follow"].([]any)) != 1 {
 		t.Errorf("update without a password: %d %v", code, m)
 	}

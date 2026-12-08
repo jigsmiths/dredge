@@ -28,7 +28,7 @@
     navidrome_user: "",
     navidrome_password: "",
     listenbrainz_user: "",
-    follow: ["weekly-exploration"],
+    follow: ["weekly-discovery"],
   });
   let form = $state<RecUserInput>(blank());
 
@@ -228,7 +228,7 @@
         {/each}
       </CheckboxGroup>
       <FieldDescription>
-        ListenBrainz makes the others. dredge makes Weekly Discovery itself each week: one song each by about 50 artists
+        dredge makes Weekly Discovery itself each week: one song each by about 50 artists
         like the ones you played this month, leaving out artists you played lately and songs it suggested before.
       </FieldDescription>
     </FieldSet>

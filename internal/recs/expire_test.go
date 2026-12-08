@@ -261,7 +261,11 @@ func (r *rig) leftToExpire(what string) {
 }
 
 func TestAnUnfollowedPlaylistIsLeftAloneAndItsTracksExpire(t *testing.T) {
-	unfollowed(t, UserInput{ListenBrainzUser: "alice-lb", Follow: []string{"weekly-jams"}}).leftToExpire("unfollowed")
+	r := unfollowed(t, UserInput{ListenBrainzUser: "alice-lb"})
+	if _, err := r.conn.Exec(`DELETE FROM rec_followed_types`); err != nil {
+		t.Fatal(err)
+	}
+	r.leftToExpire("unfollowed")
 }
 
 func TestAnotherListenBrainzUserDropsTheOldUsersPlaylists(t *testing.T) {

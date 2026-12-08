@@ -103,7 +103,7 @@ func TestDiscoverTakesOneTrackOfEachArtistTheListenerHasNotHeardLately(t *testin
 	if !reflect.DeepEqual(titles(got), want) {
 		t.Errorf("tracks = %q\nwant %q", titles(got), want)
 	}
-	if len(r.lb.since) != 1 || !r.lb.since[0].Equal(saturday.AddDate(0, 0, -90)) {
+	if last := r.lb.since[len(r.lb.since)-1]; !last.Equal(saturday.AddDate(0, 0, -90)) {
 		t.Errorf("asked for listens since %v, want 90 days back", r.lb.since)
 	}
 }
@@ -182,7 +182,6 @@ func TestPollBuildsAWeeklyDiscoveryAndKeepsItForAWeek(t *testing.T) {
 	r := newRig(t)
 	u := r.discoveryUser("alice")
 	r.tasteWithOneChoicePerArtist("alice-lb")
-	r.lb.err = listenbrainz.ErrNoUser
 	now := saturday
 	r.s.now = func() time.Time { return now }
 

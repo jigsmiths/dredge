@@ -25,7 +25,7 @@ func TestLiveSync(t *testing.T) {
 		return nd.Login(ctx, user, password)
 	}
 	r.s = New(o)
-	r.lb.lists["live-lb"] = nil
+	r.lb.users["live-lb"] = true
 
 	if _, err := r.s.SaveUser(ctx, UserInput{NavidromeUser: user, Password: password + "-wrong", ListenBrainzUser: "live-lb"}); err == nil {
 		t.Fatal("a wrong password was accepted")
@@ -46,7 +46,7 @@ func TestLiveSync(t *testing.T) {
 		t.Fatal(err)
 	}
 	first, err := sess.Playlist(ctx, cs[0].NavidromeID)
-	if err != nil || !first.Public || first.Name != "Weekly Exploration ("+user+")" || len(first.SongIDs) != 1 {
+	if err != nil || !first.Public || first.Name != "Weekly Discovery ("+user+")" || len(first.SongIDs) != 1 {
 		t.Fatalf("playlist = %+v, %v", first, err)
 	}
 

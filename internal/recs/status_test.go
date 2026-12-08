@@ -26,7 +26,7 @@ func TestStatusShowsUsersPlaylistsAndWhatExpiresNext(t *testing.T) {
 	if len(st.Users) != 1 || st.Users[0].NavidromeUser != "alice" || len(st.Users[0].Playlists) != 1 {
 		t.Fatalf("users = %+v", st.Users)
 	}
-	if p := st.Users[0].Playlists[0]; p.Patch != "weekly-exploration" || p.SyncedTracks != 1 || p.Total != 1 || p.NavidromeID == "" {
+	if p := st.Users[0].Playlists[0]; p.Patch != DiscoveryType || p.SyncedTracks != 1 || p.Total != 1 || p.NavidromeID == "" {
 		t.Errorf("playlist = %+v", p)
 	}
 	if st.Provisional != 2 || st.Kept != 1 || st.Trash != 0 {

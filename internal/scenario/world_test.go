@@ -213,9 +213,7 @@ func (s *navidromeSession) UpdatePlaylist(_ context.Context, id, name string, pu
 
 type listenBrainzFake struct {
 	mu        sync.Mutex
-	listeners map[string][]listenbrainz.Summary
-	playlists map[string]*listenbrainz.Playlist
-	n         int
+	listeners map[string]bool
 	listens   map[string][]listenbrainz.Listen
 	similar   map[string][]listenbrainz.SimilarArtist
 }
@@ -239,6 +237,9 @@ func (f *listenBrainzFake) alike(artist string, others ...string) {
 func (f *listenBrainzFake) Listens(_ context.Context, user string, since time.Time) ([]listenbrainz.Listen, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if !f.listeners[user] {
+		return nil, listenbrainz.ErrNoUser
+	}
 	var out []listenbrainz.Listen
 	for _, l := range f.listens[user] {
 		if !l.At.Before(since) {
@@ -254,35 +255,8 @@ func (f *listenBrainzFake) SimilarArtists(_ context.Context, mbid string) ([]lis
 	return slices.Clone(f.similar[mbid]), nil
 }
 
-func (f *listenBrainzFake) publish(listener, patch string, at time.Time, tracks ...track.Track) string {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	f.n++
-	id := fmt.Sprintf("00000000-0000-4000-8000-%012d", f.n)
-	name := patch + " for " + listener + ", " + at.Format(time.DateOnly)
-	f.playlists[id] = &listenbrainz.Playlist{ID: id, Name: name, Patch: patch, Tracks: tracks}
-	f.listeners[listener] = append([]listenbrainz.Summary{{ID: id, Name: name, Patch: patch, Date: at}}, f.listeners[listener]...)
-	return listenbrainz.URL(id)
-}
-
-func (f *listenBrainzFake) CreatedFor(_ context.Context, user string) ([]listenbrainz.Summary, error) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	l, ok := f.listeners[user]
-	if !ok {
-		return nil, listenbrainz.ErrNoUser
-	}
-	return slices.Clone(l), nil
-}
-
-func (f *listenBrainzFake) Playlist(_ context.Context, id string) (*listenbrainz.Playlist, error) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	p, ok := f.playlists[id]
-	if !ok {
-		return nil, errors.New("listenbrainz: playlist not found")
-	}
-	return p, nil
+func (f *listenBrainzFake) Playlist(context.Context, string) (*listenbrainz.Playlist, error) {
+	return nil, errors.New("listenbrainz: playlist not found")
 }
 
 type catalogue struct {
@@ -318,8 +292,7 @@ func (c *catalogue) stock(ts ...track.Track) {
 	}
 }
 
-func (c *catalogue) stockAsTopTracks(ts ...track.Track) {
-	c.stock(ts...)
+func (c *catalogue) topTracks(ts ...track.Track) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	for _, t := range ts {
@@ -460,8 +433,8 @@ func newWorldWithKey(t *testing.T, key string) *world {
 		songs: map[string]string{}, stars: map[string][]string{}, lists: map[string]*navidrome.Playlist{},
 	}
 	w.lb = &listenBrainzFake{
-		listeners: map[string][]listenbrainz.Summary{"alice-lb": nil, "bob-lb": nil}, playlists: map[string]*listenbrainz.Playlist{},
-		listens: map[string][]listenbrainz.Listen{}, similar: map[string][]listenbrainz.SimilarArtist{},
+		listeners: map[string]bool{"alice-lb": true, "bob-lb": true},
+		listens:   map[string][]listenbrainz.Listen{}, similar: map[string][]listenbrainz.SimilarArtist{},
 	}
 	w.cat = &catalogue{stocked: map[string]bool{}, tops: map[string][]track.Track{}}
 	w.slsk = &soulseekFake{t: t, shared: map[string]bool{}}
@@ -559,9 +532,41 @@ func (w *world) settle() {
 	}
 }
 
+func (w *world) mayDiscover(listener string, ts ...track.Track) {
+	seed := "Seed of " + listener
+	w.lb.plays(listener, time.Now().Add(-48*time.Hour), seed)
+	w.cat.topTracks(ts...)
+	for _, t := range ts {
+		w.lb.alike(seed, t.Artists[0])
+	}
+}
+
+func (w *world) aWeekPasses() {
+	w.t.Helper()
+	if _, err := w.conn.Exec(`UPDATE rec_mixes SET created_at = created_at - 7 * 86400`); err != nil {
+		w.t.Fatal(err)
+	}
+}
+
+func (c *catalogue) holdDownloads() (release func()) {
+	hold := make(chan struct{})
+	c.mu.Lock()
+	c.hold = hold
+	c.mu.Unlock()
+	return func() {
+		c.mu.Lock()
+		c.hold = nil
+		c.mu.Unlock()
+		close(hold)
+	}
+}
+
 func (w *world) check() {
 	w.t.Helper()
-	if err := w.recs.Poll(context.Background()); err != nil {
+	downloadOnceEveryMixIsMade := w.cat.holdDownloads()
+	err := w.recs.Poll(context.Background())
+	downloadOnceEveryMixIsMade()
+	if err != nil {
 		w.t.Fatalf("poll: %v", err)
 	}
 	w.settle()

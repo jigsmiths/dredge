@@ -129,7 +129,7 @@ func (s *fakeSession) UpdatePlaylist(_ context.Context, id, name string, public 
 
 type fakeListenBrainz struct {
 	mu      sync.Mutex
-	lists   map[string][]listenbrainz.Summary
+	users   map[string]bool
 	err     error
 	listens map[string][]listenbrainz.Listen
 	similar map[string][]listenbrainz.SimilarArtist
@@ -141,6 +141,15 @@ func (f *fakeListenBrainz) Listens(_ context.Context, user string, since time.Ti
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.since = append(f.since, since)
+	if f.looking != nil {
+		f.looking()
+	}
+	if f.err != nil {
+		return nil, f.err
+	}
+	if !f.users[user] {
+		return nil, listenbrainz.ErrNoUser
+	}
 	var out []listenbrainz.Listen
 	for _, l := range f.listens[user] {
 		if !l.At.Before(since) {
@@ -192,22 +201,6 @@ func (f *fakeCatalogue) ArtistTopTracks(_ context.Context, mbid string) ([]track
 	return f.top[mbid], nil
 }
 
-func (f *fakeListenBrainz) CreatedFor(_ context.Context, user string) ([]listenbrainz.Summary, error) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	if f.looking != nil {
-		f.looking()
-	}
-	if f.err != nil {
-		return nil, f.err
-	}
-	l, ok := f.lists[user]
-	if !ok {
-		return nil, listenbrainz.ErrNoUser
-	}
-	return l, nil
-}
-
 type rig struct {
 	t    *testing.T
 	conn *sql.DB
@@ -228,7 +221,7 @@ func newRig(t *testing.T) *rig {
 	}
 	t.Cleanup(func() { _ = conn.Close() })
 	r := &rig{t: t, conn: conn, root: t.TempDir(), nd: newNavidrome()}
-	r.lb = &fakeListenBrainz{lists: map[string][]listenbrainz.Summary{"alice-lb": nil, "bob-lb": nil}}
+	r.lb = &fakeListenBrainz{users: map[string]bool{"alice-lb": true, "bob-lb": true}}
 	r.cat = &fakeCatalogue{top: map[string][]track.Track{}}
 	r.lib = &fakeLibrary{owned: map[string]bool{}}
 	r.jobs = jobs.NewManager(jobs.NewStore(conn), jobs.Deps{})
@@ -248,7 +241,7 @@ func (r *rig) user(name string) User {
 	return u
 }
 
-func (r *rig) current(u User, link string, paths ...string) {
+func (r *rig) members(link string, paths ...string) {
 	r.t.Helper()
 	ms := make([]jobs.Member, len(paths))
 	for i, p := range paths {
@@ -257,7 +250,12 @@ func (r *rig) current(u User, link string, paths ...string) {
 	if err := r.jobs.ReplaceMembersKeepingPaths(context.Background(), link, ms); err != nil {
 		r.t.Fatal(err)
 	}
-	if err := r.s.st.setCurrent(context.Background(), u.ID, "weekly-exploration", link, "Weekly Exploration for "+u.ListenBrainzUser); err != nil {
+}
+
+func (r *rig) current(u User, link string, paths ...string) {
+	r.t.Helper()
+	r.members(link, paths...)
+	if err := r.s.st.setCurrent(context.Background(), u.ID, DiscoveryType, link, "Weekly Discovery for "+u.ListenBrainzUser); err != nil {
 		r.t.Fatal(err)
 	}
 }
@@ -293,7 +291,7 @@ func ids(paths ...string) []string {
 func TestAPasswordIsStoredEncryptedAndNeverReturned(t *testing.T) {
 	r := newRig(t)
 	u := r.user("alice")
-	if u.ID == 0 || u.NavidromeUser != "alice" || !reflect.DeepEqual(u.Follow, []string{"weekly-exploration"}) {
+	if u.ID == 0 || u.NavidromeUser != "alice" || !reflect.DeepEqual(u.Follow, []string{DiscoveryType}) {
 		t.Errorf("user = %+v", u)
 	}
 	var stored []byte
@@ -324,6 +322,7 @@ func TestSavingAUserChecksBothAccountsFirst(t *testing.T) {
 		"no password":          {NavidromeUser: "alice", ListenBrainzUser: "alice-lb"},
 		"no user":              {Password: "alicepass", ListenBrainzUser: "alice-lb"},
 		"unknown type":         {NavidromeUser: "alice", Password: "alicepass", ListenBrainzUser: "alice-lb", Follow: []string{"monthly"}},
+		"a ListenBrainz type":  {NavidromeUser: "alice", Password: "alicepass", ListenBrainzUser: "alice-lb", Follow: []string{"weekly-exploration"}},
 	} {
 		if _, err := r.s.SaveUser(ctx, in); !errors.Is(err, ErrInvalid) {
 			t.Errorf("%s: err = %v, want ErrInvalid", name, err)
@@ -338,8 +337,8 @@ func TestAUserCanBeChangedWithoutTypingThePasswordAgain(t *testing.T) {
 	r := newRig(t)
 	ctx := context.Background()
 	u := r.user("alice")
-	got, err := r.s.SaveUser(ctx, UserInput{ID: u.ID, NavidromeUser: "alice", ListenBrainzUser: "bob-lb", Follow: []string{"weekly-jams", "daily-jams"}})
-	if err != nil || got.ListenBrainzUser != "bob-lb" || len(got.Follow) != 2 {
+	got, err := r.s.SaveUser(ctx, UserInput{ID: u.ID, NavidromeUser: "alice", ListenBrainzUser: "bob-lb"})
+	if err != nil || got.ListenBrainzUser != "bob-lb" || len(got.Follow) != 1 {
 		t.Fatalf("user = %+v, %v", got, err)
 	}
 	if _, err := r.s.SaveUser(ctx, UserInput{ID: 99, NavidromeUser: "alice", Password: "alicepass", ListenBrainzUser: "alice-lb"}); !errors.Is(err, ErrNotFound) {
@@ -404,7 +403,7 @@ func TestSyncMakesAPublicPlaylistOfWhatNavidromeHasIndexed(t *testing.T) {
 	r.sync()
 
 	p := r.onlyList()
-	if p.Name != "Weekly Exploration (alice)" || p.Owner != "alice" || !p.Public || !reflect.DeepEqual(p.SongIDs, ids(barracuda)) {
+	if p.Name != "Weekly Discovery (alice)" || p.Owner != "alice" || !p.Public || !reflect.DeepEqual(p.SongIDs, ids(barracuda)) {
 		t.Fatalf("playlist = %+v", p)
 	}
 	cs, _ := r.s.Currents(context.Background())
@@ -524,20 +523,10 @@ func TestEachUserGetsTheirOwnPlaylist(t *testing.T) {
 		got[p.Owner] = p.Name + " " + strings.Join(p.SongIDs, ",")
 	}
 	want := map[string]string{
-		"alice": "Weekly Exploration (alice) song-" + barracuda,
-		"bob":   "Weekly Exploration (bob) song-" + uprising,
+		"alice": "Weekly Discovery (alice) song-" + barracuda,
+		"bob":   "Weekly Discovery (bob) song-" + uprising,
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("lists = %v, want %v", got, want)
-	}
-}
-
-func TestPlaylistNamesComeFromTheType(t *testing.T) {
-	for patch, want := range map[string]string{
-		"weekly-exploration": "Weekly Exploration (barend)", "weekly-jams": "Weekly Jams (barend)", "daily-jams": "Daily Jams (barend)",
-	} {
-		if got := playlistName(patch, "barend"); got != want {
-			t.Errorf("playlistName(%q) = %q, want %q", patch, got, want)
-		}
 	}
 }
