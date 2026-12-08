@@ -253,6 +253,12 @@ func (s store) forgetNavidromePlaylists(ctx context.Context, userID int64) error
 	return err
 }
 
+func (s store) forgetNavidromePlaylist(ctx context.Context, userID int64, patch string) error {
+	_, err := s.db.ExecContext(ctx, `UPDATE rec_playlists SET navidrome_id = '', synced_tracks = 0, synced_at = NULL
+		WHERE user_id = ? AND patch = ?`, userID, patch)
+	return err
+}
+
 func (s store) setSynced(ctx context.Context, c Current) error {
 	_, err := s.db.ExecContext(ctx, `UPDATE rec_playlists SET navidrome_id = ?, synced_tracks = ?, total = ?, synced_at = ?
 		WHERE user_id = ? AND patch = ?`, c.NavidromeID, c.SyncedTracks, c.Total, time.Now().Unix(), c.UserID, c.Patch)

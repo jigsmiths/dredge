@@ -73,6 +73,8 @@ Every `check_interval`, dredge looks at each user's followed types and makes a n
 
 For each user and type, dredge keeps one public Navidrome playlist, owned by that user and named like `Weekly Discovery (alice)`. Every five minutes dredge sets the playlist to the tracks of the current recommendation that Navidrome has indexed. A track that arrives later from the wanted list joins the playlist on a later round. Starting a Navidrome scan needs an admin, so a new file shows up only after Navidrome's own scan. dredge finds the playlist again by its id, so you can rename it in Navidrome.
 
+dredge deletes a Navidrome playlist it made when its user is removed, gets another Navidrome username or stops following the type. It deletes by that id, so a playlist you made yourself stays. If Navidrome refuses or cannot be reached while a user is removed or renamed, the playlist stays and the log says so. The tracks are not deleted with the playlist: they expire as described below.
+
 ### Weekly Discovery
 
 A week after a user's last `weekly-discovery` playlist was made, the next check builds a new one, and needs no key for it:

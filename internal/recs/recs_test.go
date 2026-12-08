@@ -36,6 +36,7 @@ type fakeNavidrome struct {
 	lists     map[string]*navidrome.Playlist
 	lookups   int
 	writes    int
+	made      int
 }
 
 func newNavidrome() *fakeNavidrome {
@@ -103,9 +104,30 @@ func (s *fakeSession) CreatePlaylist(_ context.Context, name string, ids []strin
 	s.f.mu.Lock()
 	defer s.f.mu.Unlock()
 	s.f.writes++
-	id := fmt.Sprintf("list-%d", len(s.f.lists)+1)
+	s.f.made++
+	id := fmt.Sprintf("list-%d", s.f.made)
 	s.f.lists[id] = &navidrome.Playlist{ID: id, Name: name, Owner: s.user, SongIDs: ids}
 	return id, nil
+}
+
+func (s *fakeSession) DeletePlaylist(_ context.Context, id string) error {
+	s.f.mu.Lock()
+	defer s.f.mu.Unlock()
+	p, ok := s.f.lists[id]
+	if !ok {
+		return navidrome.ErrNotFound
+	}
+	if p.Owner != s.user {
+		return errors.New("not yours")
+	}
+	delete(s.f.lists, id)
+	return nil
+}
+
+func (f *fakeNavidrome) listCount() int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return len(f.lists)
 }
 
 func (s *fakeSession) SetPlaylistSongs(_ context.Context, id string, ids []string) error {
@@ -507,8 +529,40 @@ func TestAnotherNavidromeUserGetsPlaylistsOfTheirOwn(t *testing.T) {
 	for _, p := range r.nd.lists {
 		owners[p.Owner] = p.SongIDs
 	}
-	if len(r.nd.lists) != 2 || !reflect.DeepEqual(owners["alice"], ids(barracuda)) || !reflect.DeepEqual(owners["bob"], ids(barracuda)) {
-		t.Errorf("playlists by owner = %v, want alice's left alone and one made for bob", owners)
+	if len(r.nd.lists) != 1 || !reflect.DeepEqual(owners["bob"], ids(barracuda)) {
+		t.Errorf("playlists by owner = %v, want alice's deleted and one made for bob", owners)
+	}
+}
+
+func TestRemovingAUserDeletesTheirNavidromePlaylists(t *testing.T) {
+	r := newRig(t)
+	alice := r.user("alice")
+	r.current(alice, weekly, barracuda)
+	r.current(r.user("bob"), "https://listenbrainz.org/playlist/a6a9d3c7-23d4-40aa-8049-c6f39cddc9b3", uprising)
+	r.nd.index(barracuda, uprising)
+	r.sync()
+	if err := r.s.DeleteUser(context.Background(), alice.ID); err != nil {
+		t.Fatal(err)
+	}
+	if p := r.onlyList(); p.Owner != "bob" {
+		t.Errorf("the playlist left is %+v, want only bob's", p)
+	}
+}
+
+func TestAUserIsRemovedEvenWhenTheirPlaylistsCannotBeDeleted(t *testing.T) {
+	r := newRig(t)
+	alice := r.user("alice")
+	r.current(alice, weekly, barracuda)
+	r.nd.index(barracuda)
+	r.sync()
+	r.nd.mu.Lock()
+	r.nd.passwords["alice"] = "changed since"
+	r.nd.mu.Unlock()
+	if err := r.s.DeleteUser(context.Background(), alice.ID); err != nil {
+		t.Fatalf("err = %v, want the user removed all the same", err)
+	}
+	if us, _ := r.s.Users(context.Background()); len(us) != 0 {
+		t.Errorf("users = %+v, want none", us)
 	}
 }
 

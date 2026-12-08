@@ -240,3 +240,8 @@ func (s *Session) UpdatePlaylist(ctx context.Context, id, name string, public bo
 	_, err := s.call(ctx, "updatePlaylist", url.Values{"playlistId": {id}, "name": {name}, "public": {strconv.FormatBool(public)}})
 	return err
 }
+
+func (s *Session) DeletePlaylist(ctx context.Context, id string) error {
+	_, err := s.call(ctx, "deletePlaylist", url.Values{"id": {id}})
+	return err
+}

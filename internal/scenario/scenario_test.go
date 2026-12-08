@@ -483,7 +483,7 @@ func TestRemovingAUser(t *testing.T) {
 	w.settings(false)
 	w.check()
 	w.sync()
-	alices := w.onlyList("alice")
+	w.onlyList("alice")
 
 	if code, raw := w.call("DELETE", "/api/recs/users/1", ""); code != http.StatusNoContent {
 		t.Fatalf("delete: %d %s", code, raw)
@@ -496,8 +496,8 @@ func TestRemovingAUser(t *testing.T) {
 	w.mayDiscover("alice-lb", heroes)
 	w.check()
 	w.sync()
-	if p := w.onlyList("alice"); p.ID != alices.ID || !slices.Equal(p.SongIDs, alices.SongIDs) {
-		t.Errorf("alice's playlist = %+v, want it as it was", p)
+	if ls := w.nd.listsOf("alice"); len(ls) != 0 {
+		t.Errorf("alice's playlists = %+v, want hers deleted with her", ls)
 	}
 
 	w.mustExpire(day(7))
