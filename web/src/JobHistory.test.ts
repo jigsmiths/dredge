@@ -74,6 +74,18 @@ test("groups jobs under the day they finished", () => {
   expect(screen.getByRole("heading", { name: older })).toBeTruthy();
 });
 
+test("counts the tracks that arrived after the job apart from those still missing", () => {
+  const radar = job(1, { total: 11, counts: { no_match: 9, not_stocked: 2 }, found_later: 6 });
+  const allArrived = job(2, { total: 2, counts: { no_match: 2 }, found_later: 2 });
+  const noneArrived = job(3, { total: 3, counts: { done: 2, failed: 1 }, found_later: 0 });
+  render(JobHistory, { props: { loaded: true, jobs: [radar, allArrived, noneArrived] } });
+
+  const line = (name: string) => screen.getByText(name).closest("a")!.querySelector(".muted")!.textContent!.replace(/\s+/g, " ");
+  expect(line("Job 1")).toContain("0 downloaded, 0 already had, 6 found later, 5 not fetched ·");
+  expect(line("Job 2")).toContain("0 downloaded, 0 already had, 2 found later ·");
+  expect(line("Job 3")).toContain("2 downloaded, 0 already had, 1 not fetched ·");
+});
+
 test("says when a filter has no jobs", async () => {
   const user = userEvent.setup();
   render(JobHistory, { props: { loaded: true, jobs: [job(1)] } });

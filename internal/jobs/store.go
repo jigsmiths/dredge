@@ -58,6 +58,7 @@ type Job struct {
 	FinishedAt *time.Time          `json:"finished_at,omitempty"`
 	Total      int                 `json:"total"`
 	Counts     map[TrackStatus]int `json:"counts"` // tracks per status
+	FoundLater int                 `json:"found_later"`
 
 	wantedKey string
 }
@@ -181,7 +182,35 @@ func (s *Store) Get(ctx context.Context, id int64) (Job, error) {
 		}
 		j.Counts[st], j.Total = n, j.Total+n
 	}
-	return j, rows.Err()
+	if err := rows.Err(); err != nil {
+		return Job{}, err
+	}
+	later, err := s.foundLater(ctx, `?`, id)
+	j.FoundLater = later[id]
+	return j, err
+}
+
+func (s *Store) foundLater(ctx context.Context, idsSQL string, args ...any) (map[int64]int, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT t.job_id, COUNT(*) FROM job_tracks t
+		JOIN jobs j ON j.id = t.job_id
+		JOIN playlist_tracks p ON p.playlist_url = j.url AND p.pos = t.pos
+		WHERE t.job_id IN (`+idsSQL+`) AND t.status IN (?, ?, ?, ?, ?) AND p.path != ''
+		GROUP BY t.job_id`,
+		append(args, TrackNoMatch, TrackAmbiguous, TrackNotStocked, TrackLossyOnly, TrackFailed)...)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	out := map[int64]int{}
+	for rows.Next() {
+		var id int64
+		var n int
+		if err := rows.Scan(&id, &n); err != nil {
+			return nil, err
+		}
+		out[id] = n
+	}
+	return out, rows.Err()
 }
 
 func (s *Store) latest(ctx context.Context, url string) (Job, error) {
@@ -238,7 +267,15 @@ func (s *Store) List(ctx context.Context, status string) ([]Job, error) {
 			out[i].Counts[st], out[i].Total = n, out[i].Total+n
 		}
 	}
-	return out, counts.Err()
+	if err := counts.Err(); err != nil {
+		return nil, err
+	}
+	_ = counts.Close()
+	later, err := s.foundLater(ctx, newest, args...)
+	for i := range out {
+		out[i].FoundLater = later[out[i].ID]
+	}
+	return out, err
 }
 
 func (s *Store) Tracks(ctx context.Context, id int64) ([]Track, error) {
