@@ -24,6 +24,7 @@ type Session interface {
 	CreatePlaylist(ctx context.Context, name string, songIDs []string) (string, error)
 	SetPlaylistSongs(ctx context.Context, id string, songIDs []string) error
 	UpdatePlaylist(ctx context.Context, id, name string, public bool) error
+	DeletePlaylist(ctx context.Context, id string) error
 }
 
 type ListenBrainz interface {
@@ -78,7 +79,52 @@ func (s *Service) Ready() string {
 func (s *Service) Users(ctx context.Context) ([]User, error)       { return s.st.users(ctx) }
 func (s *Service) Settings(ctx context.Context) (Settings, error)  { return s.st.settings(ctx) }
 func (s *Service) Currents(ctx context.Context) ([]Current, error) { return s.st.currents(ctx) }
-func (s *Service) DeleteUser(ctx context.Context, id int64) error  { return s.st.deleteUser(ctx, id) }
+
+func (s *Service) DeleteUser(ctx context.Context, id int64) error {
+	if u, err := s.st.user(ctx, id); err == nil {
+		s.tryDeletingPlaylistsOf(ctx, u)
+	}
+	return s.st.deleteUser(ctx, id)
+}
+
+func (s *Service) tryDeletingPlaylistsOf(ctx context.Context, owner User) {
+	currents, err := s.st.currents(ctx)
+	if err != nil {
+		slog.Warn("playlists left in Navidrome", "user", owner.NavidromeUser, "err", err)
+		return
+	}
+	var made []Current
+	for _, c := range currents {
+		if c.UserID == owner.ID && c.NavidromeID != "" {
+			made = append(made, c)
+		}
+	}
+	if len(made) == 0 {
+		return
+	}
+	sess, err := s.session(ctx, owner)
+	if err == nil {
+		err = s.deletePlaylists(ctx, sess, made)
+	}
+	if err != nil {
+		slog.Warn("playlists left in Navidrome", "user", owner.NavidromeUser, "err", err)
+	}
+}
+
+func (s *Service) deletePlaylists(ctx context.Context, sess Session, made []Current) error {
+	var errs []error
+	for _, c := range made {
+		if err := sess.DeletePlaylist(ctx, c.NavidromeID); err != nil && !errors.Is(err, navidrome.ErrNotFound) {
+			errs = append(errs, fmt.Errorf("%s: %w", c.Patch, err))
+			continue
+		}
+		slog.Info("recommendation playlist deleted in Navidrome", "type", c.Patch)
+		if err := s.st.forgetNavidromePlaylist(ctx, c.UserID, c.Patch); err != nil {
+			errs = append(errs, err)
+		}
+	}
+	return errors.Join(errs...)
+}
 
 type Refusal struct {
 	Kind          error
@@ -132,9 +178,10 @@ func (s *Service) SaveUser(ctx context.Context, in UserInput) (User, error) {
 	}
 	password := in.Password
 	listenerChanged, ownerChanged := false, false
+	var old User
 	if u.ID != 0 {
-		old, err := s.st.user(ctx, u.ID)
-		if err != nil {
+		var err error
+		if old, err = s.st.user(ctx, u.ID); err != nil {
 			return User{}, err
 		}
 		listenerChanged, ownerChanged = old.ListenBrainzUser != u.ListenBrainzUser, old.NavidromeUser != u.NavidromeUser
@@ -176,6 +223,7 @@ func (s *Service) SaveUser(ctx context.Context, in UserInput) (User, error) {
 		}
 	}
 	if ownerChanged {
+		s.tryDeletingPlaylistsOf(ctx, old)
 		if err := s.st.forgetNavidromePlaylists(ctx, u.ID); err != nil {
 			return User{}, err
 		}
@@ -238,25 +286,34 @@ func (s *Service) Sync(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	currents, err := s.followedCurrents(ctx, users)
+	all, err := s.st.currents(ctx)
 	if err != nil {
 		return err
 	}
+	currents := stillFollowed(users, all)
 	var errs []error
 	for _, u := range users {
-		var mine []Current
+		var mine, unfollowed []Current
 		for _, c := range currents {
 			if c.UserID == u.ID {
 				mine = append(mine, c)
 			}
 		}
-		if len(mine) == 0 {
+		for _, c := range all {
+			if c.UserID == u.ID && c.NavidromeID != "" && !slices.Contains(u.Follow, c.Patch) {
+				unfollowed = append(unfollowed, c)
+			}
+		}
+		if len(mine)+len(unfollowed) == 0 {
 			continue
 		}
 		sess, err := s.session(ctx, u)
 		if err != nil {
 			errs = append(errs, fmt.Errorf("%s: %w", u.NavidromeUser, err))
 			continue
+		}
+		if err := s.deletePlaylists(ctx, sess, unfollowed); err != nil {
+			errs = append(errs, fmt.Errorf("%s: %w", u.NavidromeUser, err))
 		}
 		for _, c := range mine {
 			if err := s.syncOne(ctx, sess, u, c); err != nil {

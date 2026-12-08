@@ -70,7 +70,7 @@ func (f *fake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		f.forms[ep] = append(f.forms[ep], r.PostForm)
 		name := map[string]string{
 			"ping": "ping.json", "createPlaylist": "create.json", "updatePlaylist": "ping.json",
-			"getPlaylist": "playlist.json", "startScan": "startscan_nonadmin.json",
+			"getPlaylist": "playlist.json", "startScan": "startscan_nonadmin.json", "deletePlaylist": "ping.json",
 		}[ep]
 		if n, ok := f.reply[ep]; ok {
 			name = n
@@ -172,6 +172,16 @@ func TestUpdatePlaylistSetsNameAndVisibility(t *testing.T) {
 	}
 	form := f.forms["updatePlaylist"][0]
 	if form["playlistId"][0] != listID || form["name"][0] != "Weekly Jams (alice)" || form["public"][0] != "true" {
+		t.Errorf("form = %v", form)
+	}
+}
+
+func TestDeletePlaylistNamesThePlaylist(t *testing.T) {
+	s, f := login(t)
+	if err := s.DeletePlaylist(context.Background(), listID); err != nil {
+		t.Fatal(err)
+	}
+	if form := f.forms["deletePlaylist"][0]; form["id"][0] != listID {
 		t.Errorf("form = %v", form)
 	}
 }

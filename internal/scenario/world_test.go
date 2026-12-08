@@ -117,7 +117,7 @@ func (f *navidromeFake) listsOf(user string) []navidrome.Playlist {
 	defer f.mu.Unlock()
 	var out []navidrome.Playlist
 	for _, id := range f.order {
-		if p := f.lists[id]; p.Owner == user {
+		if p, ok := f.lists[id]; ok && p.Owner == user {
 			out = append(out, *p)
 		}
 	}
@@ -208,6 +208,20 @@ func (s *navidromeSession) UpdatePlaylist(_ context.Context, id, name string, pu
 		return errors.New("navidrome: not authorized")
 	}
 	p.Name, p.Public = name, public
+	return nil
+}
+
+func (s *navidromeSession) DeletePlaylist(_ context.Context, id string) error {
+	s.f.mu.Lock()
+	defer s.f.mu.Unlock()
+	p, ok := s.f.lists[id]
+	if !ok {
+		return navidrome.ErrNotFound
+	}
+	if p.Owner != s.user {
+		return errors.New("navidrome: not authorized")
+	}
+	delete(s.f.lists, id)
 	return nil
 }
 
