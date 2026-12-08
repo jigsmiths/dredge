@@ -27,13 +27,71 @@ func radarWants(r listenbrainz.Release) bool {
 	return false
 }
 
-func (s *Service) radar(ctx context.Context, u User, now time.Time) ([]pick, error) {
-	fresh, err := s.opt.ListenBrainz.FreshReleases(ctx, u.ListenBrainzUser)
+type playedRelease struct {
+	listenbrainz.Release
+	artist string
+	plays  int
+}
+
+func (s *Service) freshReleasesOfThisCheck(ctx context.Context) ([]listenbrainz.Release, error) {
+	s.mu.Lock()
+	fresh, loaded := s.fresh, s.freshLoaded
+	s.mu.Unlock()
+	if loaded {
+		return fresh, nil
+	}
+	fresh, err := s.opt.ListenBrainz.FreshReleases(ctx)
 	if err != nil {
 		return nil, err
 	}
-	fresh = slices.DeleteFunc(fresh, func(r listenbrainz.Release) bool { return !radarWants(r) })
-	slices.SortStableFunc(fresh, func(a, b listenbrainz.Release) int { return b.Confidence - a.Confidence })
+	s.mu.Lock()
+	s.fresh, s.freshLoaded = fresh, true
+	s.mu.Unlock()
+	return fresh, nil
+}
+
+func (s *Service) playedReleases(ctx context.Context, u User, now time.Time) ([]playedRelease, error) {
+	listens, err := s.opt.ListenBrainz.Listens(ctx, u.ListenBrainzUser, now.AddDate(0, 0, -heardDays))
+	if err != nil {
+		return nil, err
+	}
+	plays := map[string]int{}
+	for _, l := range listens {
+		for _, id := range l.ArtistMBIDs {
+			plays[id]++
+		}
+	}
+	if len(plays) == 0 {
+		return nil, nil
+	}
+	all, err := s.freshReleasesOfThisCheck(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var out []playedRelease
+	for _, r := range all {
+		if !radarWants(r) {
+			continue
+		}
+		p := playedRelease{Release: r}
+		for _, id := range r.ArtistMBIDs {
+			if plays[id] > p.plays {
+				p.artist, p.plays = id, plays[id]
+			}
+		}
+		if p.plays > 0 {
+			out = append(out, p)
+		}
+	}
+	slices.SortStableFunc(out, func(a, b playedRelease) int { return b.plays - a.plays })
+	return out, nil
+}
+
+func (s *Service) radar(ctx context.Context, u User, now time.Time) ([]pick, error) {
+	fresh, err := s.playedReleases(ctx, u, now)
+	if err != nil {
+		return nil, err
+	}
 	suggested, _, err := s.st.suggested(ctx, u.ID, now)
 	if err != nil {
 		return nil, err
@@ -45,7 +103,7 @@ func (s *Service) radar(ctx context.Context, u User, now time.Time) ([]pick, err
 		if len(out) == mixSize || lookups == maxReleaseLookups {
 			break
 		}
-		artist := r.ArtistMBIDs[0]
+		artist := r.artist
 		if perArtist[artist] == radarPerArtist {
 			continue
 		}

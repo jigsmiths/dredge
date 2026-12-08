@@ -4,40 +4,46 @@
       {
         "artist_credit_name": "Peter Gabriel",
         "artist_mbids": ["8e66ea2b-b57b-47d9-8df0-df4630aeb8e5"],
-        "confidence": 578,
+        "caa_id": null,
+        "caa_release_mbid": null,
         "listen_count": 0,
         "release_date": "2026-11-24",
         "release_group_mbid": "4eac2ec2-43c1-461a-9413-737fe4c2e473",
         "release_group_primary_type": "Single",
         "release_group_secondary_type": null,
         "release_mbid": "4ffb702f-ebc3-4512-a5be-237aa5676df6",
-        "release_name": "Yes, It Will Go (Bright‐Side mix)"
+        "release_name": "Yes, It Will Go (Bright‐Side mix)",
+        "release_tags": []
       },
       {
         "artist_credit_name": "Depeche Mode",
         "artist_mbids": ["8538e728-ca0b-4321-b7e5-cff6565dd4c0"],
-        "confidence": 2165,
+        "caa_id": null,
+        "caa_release_mbid": null,
         "listen_count": 0,
         "release_date": "2026-12-04",
         "release_group_mbid": "cb4595d0-b3c2-412b-96fc-bea05009d9d7",
         "release_group_primary_type": "Single",
         "release_group_secondary_type": "Remix",
         "release_mbid": "c7e246d1-1dd2-4113-a8f7-05608d32d873",
-        "release_name": "Before We Drown (Chris Avantgarde extended remix)"
+        "release_name": "Before We Drown (Chris Avantgarde extended remix)",
+        "release_tags": []
       },
       {
         "artist_credit_name": "French 79",
         "artist_mbids": ["b4bf3785-04d5-4cd3-94d9-86f3b43e2904"],
-        "confidence": 1045,
+        "caa_id": null,
+        "caa_release_mbid": null,
         "listen_count": 0,
         "release_date": "2026-12-04",
         "release_group_mbid": "e163bc07-9b4f-4246-8d20-09759a2c2873",
         "release_group_primary_type": "Album",
         "release_group_secondary_type": null,
         "release_mbid": "1ba9bbdd-392b-491e-86fe-53e897329746",
-        "release_name": "Close to the Giants"
+        "release_name": "Close to the Giants",
+        "release_tags": []
       }
     ],
-    "user_id": "listener"
+    "total_count": 3
   }
 }

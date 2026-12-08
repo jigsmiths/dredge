@@ -30,7 +30,7 @@ type Session interface {
 type ListenBrainz interface {
 	Listens(ctx context.Context, user string, since time.Time) ([]listenbrainz.Listen, error)
 	SimilarArtists(ctx context.Context, artistMBID string) ([]listenbrainz.SimilarArtist, error)
-	FreshReleases(ctx context.Context, user string) ([]listenbrainz.Release, error)
+	FreshReleases(ctx context.Context) ([]listenbrainz.Release, error)
 }
 
 type Options struct {
@@ -55,6 +55,8 @@ type Service struct {
 
 	mu           sync.Mutex
 	songIDByPath map[string]string
+	fresh        []listenbrainz.Release
+	freshLoaded  bool
 	force        bool
 	retryAt      time.Time
 	unindexed    int
