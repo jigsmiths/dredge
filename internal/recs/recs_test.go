@@ -158,16 +158,19 @@ type fakeListenBrainz struct {
 	similar map[string][]listenbrainz.SimilarArtist
 	since   []time.Time
 	looking func()
-	fresh   map[string][]listenbrainz.Release
+
+	fresh      []listenbrainz.Release
+	freshAsked int
 }
 
-func (f *fakeListenBrainz) FreshReleases(_ context.Context, user string) ([]listenbrainz.Release, error) {
+func (f *fakeListenBrainz) FreshReleases(context.Context) ([]listenbrainz.Release, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	f.freshAsked++
 	if f.err != nil {
 		return nil, f.err
 	}
-	return slices.Clone(f.fresh[user]), nil
+	return slices.Clone(f.fresh), nil
 }
 
 func (f *fakeListenBrainz) Listens(_ context.Context, user string, since time.Time) ([]listenbrainz.Listen, error) {

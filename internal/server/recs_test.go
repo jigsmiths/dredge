@@ -28,7 +28,7 @@ func (oneListener) SimilarArtists(context.Context, string) ([]listenbrainz.Simil
 	return nil, nil
 }
 
-func (oneListener) FreshReleases(context.Context, string) ([]listenbrainz.Release, error) {
+func (oneListener) FreshReleases(context.Context) ([]listenbrainz.Release, error) {
 	return nil, nil
 }
 

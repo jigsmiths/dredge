@@ -269,7 +269,7 @@ func (f *listenBrainzFake) SimilarArtists(_ context.Context, mbid string) ([]lis
 	return slices.Clone(f.similar[mbid]), nil
 }
 
-func (f *listenBrainzFake) FreshReleases(context.Context, string) ([]listenbrainz.Release, error) {
+func (f *listenBrainzFake) FreshReleases(context.Context) ([]listenbrainz.Release, error) {
 	return nil, nil
 }
 

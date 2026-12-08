@@ -122,6 +122,7 @@ func (s *Service) Poll(ctx context.Context) error {
 	s.mu.Lock()
 	s.retryAt = retryAt
 	s.songIDByPath = map[string]string{}
+	s.fresh, s.freshLoaded = nil, false
 	s.mu.Unlock()
 	if err := s.st.setMeta(ctx, checkedAt, strconv.FormatInt(time.Now().Unix(), 10)); err != nil {
 		errs = append(errs, err)

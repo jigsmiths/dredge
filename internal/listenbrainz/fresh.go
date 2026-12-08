@@ -1,25 +1,18 @@
 package listenbrainz
 
-import (
-	"context"
-	"errors"
-	"net/url"
-)
+import "context"
 
-// Release is one release ListenBrainz expects the user to care about. A higher
-// Confidence means the user plays its artists more.
 type Release struct {
 	MBID          string
 	Name          string
 	ArtistMBIDs   []string
 	PrimaryType   string
 	SecondaryType string
-	Confidence    int
 }
 
-// FreshReleases returns what came out in the last two weeks by artists the
-// user listens to.
-func (c *Client) FreshReleases(ctx context.Context, user string) ([]Release, error) {
+// FreshReleases returns everything that came out in the last two weeks, for
+// all of ListenBrainz: the feed it makes per user stays empty for some users.
+func (c *Client) FreshReleases(ctx context.Context) ([]Release, error) {
 	var doc struct {
 		Payload struct {
 			Releases []struct {
@@ -28,15 +21,10 @@ func (c *Client) FreshReleases(ctx context.Context, user string) ([]Release, err
 				ArtistMBIDs   []string `json:"artist_mbids"`
 				PrimaryType   string   `json:"release_group_primary_type"`
 				SecondaryType string   `json:"release_group_secondary_type"`
-				Confidence    int      `json:"confidence"`
 			} `json:"releases"`
 		} `json:"payload"`
 	}
-	err := c.get(ctx, "/1/user/"+url.PathEscape(user)+"/fresh_releases?past=true&future=false", &doc)
-	if errors.Is(err, errNotFound) {
-		return nil, ErrNoUser
-	}
-	if err != nil {
+	if err := c.get(ctx, "/1/explore/fresh-releases/?days=14&past=true&future=false", &doc); err != nil {
 		return nil, err
 	}
 	out := make([]Release, 0, len(doc.Payload.Releases))
