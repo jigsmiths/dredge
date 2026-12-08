@@ -10,7 +10,7 @@ type Release struct {
 	SecondaryType string
 }
 
-// FreshReleases returns everything that came out in the last two weeks, for
+// FreshReleases returns everything that came out in the last 30 days, for
 // all of ListenBrainz: the feed it makes per user stays empty for some users.
 func (c *Client) FreshReleases(ctx context.Context) ([]Release, error) {
 	var doc struct {
@@ -24,7 +24,7 @@ func (c *Client) FreshReleases(ctx context.Context) ([]Release, error) {
 			} `json:"releases"`
 		} `json:"payload"`
 	}
-	if err := c.get(ctx, "/1/explore/fresh-releases/?days=14&past=true&future=false", &doc); err != nil {
+	if err := c.get(ctx, "/1/explore/fresh-releases/?days=30&past=true&future=false", &doc); err != nil {
 		return nil, err
 	}
 	out := make([]Release, 0, len(doc.Payload.Releases))

@@ -52,8 +52,50 @@ func (r *rig) cameOutByAPlayedArtist(user string, rel newRelease, tracks ...trac
 	for range rel.plays {
 		r.lb.listens[user] = append(r.lb.listens[user], listenbrainz.Listen{At: saturday.AddDate(0, 0, -1), ArtistMBIDs: rel.ArtistMBIDs})
 	}
+	r.cameOut(rel, tracks...)
+}
+
+func (r *rig) cameOut(rel newRelease, tracks ...track.Track) {
 	r.lb.fresh = append(r.lb.fresh, rel.Release)
 	r.cat.releases[rel.MBID] = tracks
+}
+
+func TestRadarAddsReleasesBySimilarArtistsAfterThoseByPlayedOnes(t *testing.T) {
+	r := newRig(t)
+	u := r.radarUser("alice")
+	r.cameOut(release("Far", "Distant", 0), songs("Far", "F1")...)
+	r.cameOut(release("Kin", "Family", 0), songs("Kin", "K1")...)
+	r.cameOut(release("Near", "Close", 0), songs("Near", "N1")...)
+	r.cameOut(release("Near", "Closer", 0), songs("Near", "N2")...)
+	r.cameOut(release("Stranger", "Theirs", 0), songs("Stranger", "S1")...)
+	r.cameOutByAPlayedArtist("alice-lb", release("Quiet", "Small", 3), songs("Quiet", "Q1")...)
+	r.cameOutByAPlayedArtist("alice-lb", release("Loud", "Big", 9), songs("Loud", "L1")...)
+	r.lb.similar = map[string][]listenbrainz.SimilarArtist{
+		"mbid-Loud":  similar("Near", "Quiet", "Far"),
+		"mbid-Quiet": similar("Kin", "Near"),
+	}
+
+	want := []string{"Loud - L1", "Quiet - Q1", "Near - N1", "Kin - K1", "Far - F1"}
+	if got := titles(r.radar(u)); !reflect.DeepEqual(got, want) {
+		t.Errorf("tracks = %q\nwant %q", got, want)
+	}
+}
+
+func TestRadarLooksForArtistsSimilarToTheTwentyFiveMostPlayed(t *testing.T) {
+	r := newRig(t)
+	u := r.radarUser("alice")
+	var want []string
+	for i := range 30 {
+		n := fmt.Sprintf("Artist %02d", i)
+		r.cameOutByAPlayedArtist("alice-lb", release(n, "New", 100-i), songs(n, "A")...)
+		if i < 25 {
+			want = append(want, "mbid-"+n)
+		}
+	}
+	r.radar(u)
+	if !reflect.DeepEqual(r.lb.similarAsked, want) {
+		t.Errorf("asked for artists similar to %q\nwant %q", r.lb.similarAsked, want)
+	}
 }
 
 func TestRadarKeepsOnlyReleasesByArtistsPlayedInTheLastNinetyDays(t *testing.T) {
@@ -144,14 +186,14 @@ func TestRadarStopsAtFiftyTracks(t *testing.T) {
 	}
 }
 
-func TestRadarLooksUpAtMostSixtyReleases(t *testing.T) {
+func TestRadarLooksUpAtMostEightyReleases(t *testing.T) {
 	r := newRig(t)
 	u := r.radarUser("alice")
-	for i := range 70 {
+	for i := range 90 {
 		r.cameOutByAPlayedArtist("alice-lb", release(fmt.Sprintf("Artist %02d", i), "Unlisted", 100))
 	}
-	if got := r.radar(u); len(got) != 0 || len(r.cat.releasesAsked) != 60 {
-		t.Errorf("%d tracks from %d lookups, want none from 60", len(got), len(r.cat.releasesAsked))
+	if got := r.radar(u); len(got) != 0 || len(r.cat.releasesAsked) != 80 {
+		t.Errorf("%d tracks from %d lookups, want none from 80", len(got), len(r.cat.releasesAsked))
 	}
 }
 

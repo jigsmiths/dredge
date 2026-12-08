@@ -157,7 +157,9 @@ type fakeListenBrainz struct {
 	listens map[string][]listenbrainz.Listen
 	similar map[string][]listenbrainz.SimilarArtist
 	since   []time.Time
-	looking func()
+
+	similarAsked []string
+	looking      func()
 
 	fresh      []listenbrainz.Release
 	freshAsked int
@@ -198,6 +200,7 @@ func (f *fakeListenBrainz) Listens(_ context.Context, user string, since time.Ti
 func (f *fakeListenBrainz) SimilarArtists(_ context.Context, mbid string) ([]listenbrainz.SimilarArtist, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	f.similarAsked = append(f.similarAsked, mbid)
 	return f.similar[mbid], nil
 }
 

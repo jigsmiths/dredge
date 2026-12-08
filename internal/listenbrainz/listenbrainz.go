@@ -19,11 +19,13 @@ import (
 )
 
 const (
-	defaultAPI   = "https://api.listenbrainz.org"
-	defaultLabs  = "https://labs.api.listenbrainz.org"
-	webHost      = "listenbrainz.org"
-	userAgent    = "dredge/1 ( https://github.com/jigsmiths/dredge )"
-	maxBody      = 16 << 20
+	defaultAPI  = "https://api.listenbrainz.org"
+	defaultLabs = "https://labs.api.listenbrainz.org"
+	webHost     = "listenbrainz.org"
+	userAgent   = "dredge/1 ( https://github.com/jigsmiths/dredge )"
+	maxBody     = 16 << 20
+	// the fresh releases are megabytes that ListenBrainz can take 20 seconds to send
+	timeout      = 90 * time.Second
 	maxAttempts  = 3
 	maxRateReset = time.Minute
 
@@ -80,7 +82,7 @@ func New(api string, hc *http.Client) *Client {
 		api = defaultAPI
 	}
 	if hc == nil {
-		hc = &http.Client{Timeout: 30 * time.Second}
+		hc = &http.Client{Timeout: timeout}
 	}
 	return &Client{api: strings.TrimRight(api, "/"), labs: defaultLabs, http: hc, sleep: sleep}
 }

@@ -230,7 +230,7 @@
       <FieldDescription>
         dredge makes Weekly Discovery itself each week: one song each by about 50 artists
         like the ones you played this month, leaving out artists you played lately and songs it suggested before.
-        Release Radar takes one song from each new release of the last two weeks by artists you listen to.
+        Release Radar takes one song from each new release of the last 30 days by artists you listen to and artists like them.
       </FieldDescription>
     </FieldSet>
     <div class="actions">
