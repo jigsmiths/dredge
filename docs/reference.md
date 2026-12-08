@@ -90,10 +90,11 @@ The picks are the same all week for a user, so a second check that week changes 
 
 A week after a user's last `release-radar` playlist was made, the next check builds a new one, and needs no key for it:
 
-1. It asks ListenBrainz for everything that came out in the last two weeks, once for all users, and keeps the releases by artists the user played in the last 90 days.
-2. It keeps albums, EPs and singles, and leaves out compilations, live sets, remixes, soundtracks and other versions. The releases of the artists the user plays most come first.
-3. MusicBrainz gives each release's tracks with their ISRCs. From an album or EP dredge takes the track played most on Deezer, found by ISRC, so no track is matched by name. It skips songs the library already has and songs it suggested to the user before.
-4. It takes at most two releases of one artist and stops at 50 tracks or 60 releases.
+1. It asks ListenBrainz for everything that came out in the last 30 days, once for all users, and keeps the releases by artists the user played in the last 90 days.
+2. It adds the releases by artists similar to the 25 the user played most, taking each of those 25 in turn, and never an artist the user already played.
+3. It keeps albums, EPs and singles, and leaves out compilations, live sets, remixes, soundtracks and other versions. The releases of the artists the user plays most come first, and those of similar artists last.
+4. MusicBrainz gives each release's tracks with their ISRCs. From an album or EP dredge takes the track played most on Deezer, found by ISRC, so no track is matched by name. It skips songs the library already has and songs it suggested to the user before.
+5. It takes at most two releases of a played artist and one of a similar artist, and stops at 50 tracks or 80 releases.
 
 When nothing new is out, the previous playlist stays the current one.
 

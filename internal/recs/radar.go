@@ -1,6 +1,7 @@
 package recs
 
 import (
+	"cmp"
 	"context"
 	"slices"
 	"time"
@@ -12,9 +13,11 @@ import (
 const RadarType = "release-radar"
 
 const (
-	radarPerArtist = 2
-	// MusicBrainz answers once a second, so this bounds a radar to about a minute
-	maxReleaseLookups = 60
+	radarPerPlayedArtist  = 2
+	radarPerSimilarArtist = 1
+	radarSeedArtists      = 25
+	// MusicBrainz answers once a second, so this bounds a radar to a minute or two
+	maxReleaseLookups = 80
 )
 
 // radarWants leaves out compilations, live sets, remixes and the like, which
@@ -27,10 +30,10 @@ func radarWants(r listenbrainz.Release) bool {
 	return false
 }
 
-type playedRelease struct {
+type radarRelease struct {
 	listenbrainz.Release
-	artist string
-	plays  int
+	artist      string
+	artistLimit int
 }
 
 func (s *Service) freshReleasesOfThisCheck(ctx context.Context) ([]listenbrainz.Release, error) {
@@ -50,14 +53,19 @@ func (s *Service) freshReleasesOfThisCheck(ctx context.Context) ([]listenbrainz.
 	return fresh, nil
 }
 
-func (s *Service) playedReleases(ctx context.Context, u User, now time.Time) ([]playedRelease, error) {
+func (s *Service) radarReleases(ctx context.Context, u User, now time.Time) ([]radarRelease, error) {
 	listens, err := s.opt.ListenBrainz.Listens(ctx, u.ListenBrainzUser, now.AddDate(0, 0, -heardDays))
 	if err != nil {
 		return nil, err
 	}
 	plays := map[string]int{}
+	played := heard{mbids: map[string]bool{}, names: map[string]bool{}}
 	for _, l := range listens {
+		for _, n := range l.Artists {
+			played.names[track.NormArtist(n)] = true
+		}
 		for _, id := range l.ArtistMBIDs {
+			played.mbids[id] = true
 			plays[id]++
 		}
 	}
@@ -68,27 +76,68 @@ func (s *Service) playedReleases(ctx context.Context, u User, now time.Time) ([]
 	if err != nil {
 		return nil, err
 	}
-	var out []playedRelease
+	byPlayed, others := releasesByPlayedArtistsMostPlayedFirst(all, plays)
+	bySimilar, err := s.releasesBySimilarArtists(ctx, others, plays, played)
+	return append(byPlayed, bySimilar...), err
+}
+
+func releasesByPlayedArtistsMostPlayedFirst(all []listenbrainz.Release, plays map[string]int) (byPlayed []radarRelease, others []listenbrainz.Release) {
+	releasePlays := map[string]int{}
 	for _, r := range all {
 		if !radarWants(r) {
 			continue
 		}
-		p := playedRelease{Release: r}
+		p := radarRelease{Release: r, artistLimit: radarPerPlayedArtist}
 		for _, id := range r.ArtistMBIDs {
-			if plays[id] > p.plays {
-				p.artist, p.plays = id, plays[id]
+			if plays[id] > releasePlays[r.MBID] {
+				p.artist, releasePlays[r.MBID] = id, plays[id]
 			}
 		}
-		if p.plays > 0 {
-			out = append(out, p)
+		if p.artist == "" {
+			others = append(others, r)
+			continue
+		}
+		byPlayed = append(byPlayed, p)
+	}
+	slices.SortStableFunc(byPlayed, func(a, b radarRelease) int { return releasePlays[b.MBID] - releasePlays[a.MBID] })
+	return byPlayed, others
+}
+
+func (s *Service) releasesBySimilarArtists(ctx context.Context, others []listenbrainz.Release, plays map[string]int, played heard) ([]radarRelease, error) {
+	byArtist := map[string][]listenbrainz.Release{}
+	for _, r := range others {
+		for _, id := range r.ArtistMBIDs {
+			byArtist[id] = append(byArtist[id], r)
 		}
 	}
-	slices.SortStableFunc(out, func(a, b playedRelease) int { return b.plays - a.plays })
+	seeds := make([]string, 0, len(plays))
+	for id := range plays {
+		seeds = append(seeds, id)
+	}
+	slices.SortFunc(seeds, func(a, b string) int { return cmp.Or(plays[b]-plays[a], cmp.Compare(a, b)) })
+	seeds = seeds[:min(len(seeds), radarSeedArtists)]
+	lists := make([][]listenbrainz.SimilarArtist, len(seeds))
+	for i, id := range seeds {
+		var err error
+		if lists[i], err = s.opt.ListenBrainz.SimilarArtists(ctx, id); err != nil {
+			return nil, err
+		}
+	}
+	var out []radarRelease
+	listed := map[string]bool{}
+	for _, artist := range interleave(lists, played, nil) {
+		for _, r := range byArtist[artist] {
+			if !listed[r.MBID] {
+				listed[r.MBID] = true
+				out = append(out, radarRelease{Release: r, artist: artist, artistLimit: radarPerSimilarArtist})
+			}
+		}
+	}
 	return out, nil
 }
 
 func (s *Service) radar(ctx context.Context, u User, now time.Time) ([]pick, error) {
-	fresh, err := s.playedReleases(ctx, u, now)
+	fresh, err := s.radarReleases(ctx, u, now)
 	if err != nil {
 		return nil, err
 	}
@@ -104,7 +153,7 @@ func (s *Service) radar(ctx context.Context, u User, now time.Time) ([]pick, err
 			break
 		}
 		artist := r.artist
-		if perArtist[artist] == radarPerArtist {
+		if perArtist[artist] == r.artistLimit {
 			continue
 		}
 		lookups++

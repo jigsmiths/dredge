@@ -16,8 +16,8 @@ func TestFreshReleases(t *testing.T) {
 	}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /1/explore/fresh-releases/", func(w http.ResponseWriter, r *http.Request) {
-		if q := r.URL.Query(); q.Get("days") != "14" || q.Get("past") != "true" || q.Get("future") != "false" {
-			t.Errorf("query = %s; want the last 14 days and nothing that is not out yet", r.URL.RawQuery)
+		if q := r.URL.Query(); q.Get("days") != "30" || q.Get("past") != "true" || q.Get("future") != "false" {
+			t.Errorf("query = %s; want the last 30 days and nothing that is not out yet", r.URL.RawQuery)
 		}
 		_, _ = w.Write(body)
 	})
