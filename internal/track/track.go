@@ -45,11 +45,14 @@ var (
 	versionTag   = regexp.MustCompile(`[(\[][^)\]]*[)\]]`)
 	dashVersion  = regexp.MustCompile(`\s-\s.*$`)
 	otherVersion = regexp.MustCompile(`(?i)\b(?:` + otherVersionWords + `)\b`)
+
+	namedVersion         = regexp.MustCompile(`(?i)\bversion\s*[)\]]?\s*$`)
+	sameRecordingVersion = regexp.MustCompile(`(?i)\b(?:album|single|original|explicit|clean|radio|remaster(?:ed)?)\b|['’]s\s+version`)
 )
 
 func IsOtherVersion(title string) bool {
 	for _, tag := range append(versionTag.FindAllString(title, -1), dashVersion.FindString(title)) {
-		if otherVersion.MatchString(tag) {
+		if otherVersion.MatchString(tag) || namedVersion.MatchString(tag) && !sameRecordingVersion.MatchString(tag) {
 			return true
 		}
 	}
