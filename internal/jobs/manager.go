@@ -475,7 +475,8 @@ func (m *Manager) process(ctx context.Context, j Job) error {
 		m3uID string
 		name  string
 
-		wantMissing bool
+		wantMissing   bool
+		alreadyWanted trackPositions
 	)
 	if _, picked := strings.CutPrefix(j.URL, pickedPrefix); picked {
 		rows, err := st.Tracks(ctx, j.ID)
@@ -511,11 +512,35 @@ func (m *Manager) process(ctx context.Context, j Job) error {
 		if err := st.ReplaceTracks(ctx, j.ID, nil); err != nil {
 			return err
 		}
-		items = resolve.Resolve(ctx, col.Tracks, d.Library, d.Search, d.Workers, func(it resolve.Item) {
+		if j.Origin == Recommendation {
+			if alreadyWanted, err = m.wantedWithinTheCheckInterval(ctx, col.Tracks); err != nil {
+				return err
+			}
+		}
+		put := func(it resolve.Item) {
 			if err := st.PutTrack(context.WithoutCancel(ctx), j.ID, m.row(it)); err != nil {
 				slog.Error("recording a track", "job", j.ID, "pos", it.Pos, "err", err)
 			}
+		}
+		items = make([]resolve.Item, len(col.Tracks))
+		var search []track.Track
+		var searchPos []int
+		for i, t := range col.Tracks {
+			if alreadyWanted[i] {
+				items[i] = resolve.Item{Pos: i, Track: t, Status: resolve.NoMatch, Reason: "already wanted"}
+				put(items[i])
+				continue
+			}
+			search, searchPos = append(search, t), append(searchPos, i)
+		}
+		found := resolve.Resolve(ctx, search, d.Library, d.Search, d.Workers, func(it resolve.Item) {
+			it.Pos = searchPos[it.Pos]
+			put(it)
 		})
+		for _, it := range found {
+			it.Pos = searchPos[it.Pos]
+			items[it.Pos] = it
+		}
 		wantMissing = true
 		kind = library.KindFor(col.Kind == source.Album)
 		if ref.WantsM3U() {
@@ -570,7 +595,7 @@ func (m *Manager) process(ctx context.Context, j Job) error {
 		return now.Origin, err
 	})
 	if wantMissing {
-		m.addWanted(ctx, items, results, j.Origin)
+		m.addWanted(ctx, items, results, j.Origin, alreadyWanted)
 	}
 	m.record(ctx, j, items, results, wantMissing)
 
@@ -584,11 +609,13 @@ func (m *Manager) process(ctx context.Context, j Job) error {
 	return ctx.Err()
 }
 
-func (m *Manager) addWanted(ctx context.Context, items []resolve.Item, results []download.Result, origin Origin) {
+func (m *Manager) addWanted(ctx context.Context, items []resolve.Item, results []download.Result, origin Origin, already trackPositions) {
 	ctx = context.WithoutCancel(ctx)
 	for i, it := range items {
 		reason, lossy := "", false
 		switch {
+		case already[i]:
+			continue
 		case it.Status == resolve.NoMatch:
 			reason = it.Reason
 		case results[i].Outcome == download.NotStocked:
