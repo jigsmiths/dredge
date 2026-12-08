@@ -43,8 +43,8 @@ func (s *Service) Checked(ctx context.Context) time.Time {
 
 func (s *Service) CheckNow() {
 	s.mu.Lock()
+	defer s.mu.Unlock()
 	s.force = true
-	s.mu.Unlock()
 	s.Kick()
 }
 
