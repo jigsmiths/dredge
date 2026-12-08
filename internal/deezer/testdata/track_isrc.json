@@ -1,0 +1,12 @@
+{
+  "id": 4418537831,
+  "readable": true,
+  "title": "Yes, It Will Go (Bright-Side Mix)",
+  "isrc": "GBCPB2602217",
+  "duration": 308,
+  "rank": 321702,
+  "release_date": "2026-11-24",
+  "artist": { "id": 1003, "name": "Peter Gabriel", "type": "artist" },
+  "album": { "id": 1148664031, "title": "Yes, It Will Go (Bright-Side Mix)", "type": "album" },
+  "type": "track"
+}

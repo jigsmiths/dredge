@@ -67,7 +67,7 @@ A FLAC qualifies when its length is within 5s, its file name is the title and an
 
 ## Recommendations
 
-Each user on the recommendations page has a Navidrome username and password, a ListenBrainz username and the playlist types to follow. The only type is `weekly-discovery`, which dredge makes from the user's listens. Before it saves a user, dredge logs in to Navidrome and looks the listener up on ListenBrainz, so it refuses a typo. dredge stores the password encrypted and no API returns it. Without `DREDGE_API_KEY` dredge saves no users, because anyone could then change them.
+Each user on the recommendations page has a Navidrome username and password, a ListenBrainz username and the playlist types to follow. The types are `weekly-discovery` and `release-radar`, and dredge makes both from the user's listens. Before it saves a user, dredge logs in to Navidrome and looks the listener up on ListenBrainz, so it refuses a typo. dredge stores the password encrypted and no API returns it. Without `DREDGE_API_KEY` dredge saves no users, because anyone could then change them.
 
 Every `check_interval`, dredge looks at each user's followed types and makes a new playlist for any that is due. The interval is 6h unless you change it on the page. dredge queues a new playlist as a job of its own, like a pasted link. The new playlist replaces the previous one as the user's current playlist. If the job for a current playlist ended with failed tracks, the next check runs that job again.
 
@@ -85,6 +85,17 @@ A week after a user's last `weekly-discovery` playlist was made, the next check 
 4. It stops at 50 tracks, and queues the playlist like a pasted ListenBrainz one.
 
 The picks are the same all week for a user, so a second check that week changes nothing. MusicBrainz answers once a second, so building one takes a minute or two.
+
+### Release Radar
+
+A week after a user's last `release-radar` playlist was made, the next check builds a new one, and needs no key for it:
+
+1. It asks ListenBrainz for the user's fresh releases: what came out in the last two weeks by artists they listen to.
+2. It keeps albums, EPs and singles, and leaves out compilations, live sets, remixes, soundtracks and other versions. The releases of the artists the user plays most come first.
+3. MusicBrainz gives each release's tracks with their ISRCs. From an album or EP dredge takes the track played most on Deezer, found by ISRC, so no track is matched by name. It skips songs the library already has and songs it suggested to the user before.
+4. It takes at most two releases of one artist and stops at 50 tracks or 60 releases.
+
+When nothing new is out, the previous playlist stays the current one.
 
 ### What dredge removes
 

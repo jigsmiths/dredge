@@ -1,0 +1,54 @@
+{
+  "id": "1ba9bbdd-392b-491e-86fe-53e897329746",
+  "title": "Close to the Giants",
+  "status": "Official",
+  "date": "2026-12-04",
+  "artist-credit": [{ "name": "French 79", "joinphrase": "" }],
+  "media": [
+    {
+      "position": 1,
+      "track-count": 3,
+      "tracks": [
+        {
+          "position": 1,
+          "title": "Love Among the Sailors",
+          "length": 282504,
+          "artist-credit": [
+            { "name": "French 79", "joinphrase": " & " },
+            { "name": "Laurie Anderson", "joinphrase": "" }
+          ],
+          "recording": {
+            "id": "5d0c2b6e-0000-4000-8000-000000000001",
+            "title": "Love Among the Sailors",
+            "length": 282504,
+            "isrcs": ["FRR642601389"]
+          }
+        },
+        {
+          "position": 2,
+          "title": "Waypoints",
+          "length": 253347,
+          "artist-credit": [{ "name": "French 79", "joinphrase": "" }],
+          "recording": {
+            "id": "5d0c2b6e-0000-4000-8000-000000000002",
+            "title": "Waypoints",
+            "length": 253347,
+            "isrcs": ["FRR642601390"]
+          }
+        },
+        {
+          "position": 3,
+          "title": "Atlas",
+          "length": null,
+          "artist-credit": [{ "name": "French 79", "joinphrase": "" }],
+          "recording": {
+            "id": "5d0c2b6e-0000-4000-8000-000000000003",
+            "title": "Atlas",
+            "length": null,
+            "isrcs": []
+          }
+        }
+      ]
+    }
+  ]
+}

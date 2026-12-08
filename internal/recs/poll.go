@@ -85,14 +85,14 @@ func (s *Service) Poll(ctx context.Context) error {
 			if i := slices.IndexFunc(currents, func(c Current) bool { return c.UserID == u.ID && c.Patch == patch }); i >= 0 {
 				cur = currents[i]
 			}
-			mix, found, err := s.latestMix(ctx, u, cur, s.now())
+			mix, found, err := s.latestMix(ctx, u, patch, cur, s.now())
 			if err != nil {
 				errs = append(errs, fmt.Errorf("%s, %s: %w", u.ListenBrainzUser, patch, err))
 				retryAt = time.Now().Add(retryAfterFailure)
 				continue
 			}
 			if !found {
-				slog.Info("nothing to discover: no listens with known artists lately", "user", u.NavidromeUser)
+				slog.Info("no new recommendation playlist: nothing to put in it", "user", u.NavidromeUser, "type", patch)
 				continue
 			}
 			link, name := mix.link, mix.name

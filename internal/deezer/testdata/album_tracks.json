@@ -1,0 +1,27 @@
+{
+  "data": [
+    {
+      "id": 4418537831,
+      "readable": true,
+      "title": "Yes, It Will Go (Bright-Side Mix)",
+      "isrc": "GBCPB2602217",
+      "duration": 308,
+      "track_position": 1,
+      "rank": 321702,
+      "artist": { "id": 1003, "name": "Peter Gabriel", "type": "artist" },
+      "type": "track"
+    },
+    {
+      "id": 4418537841,
+      "readable": true,
+      "title": "Yes, It Will Go (Dark-Side Mix)",
+      "isrc": "gbcpb2602218",
+      "duration": 311,
+      "track_position": 2,
+      "rank": 402118,
+      "artist": { "id": 1003, "name": "Peter Gabriel", "type": "artist" },
+      "type": "track"
+    }
+  ],
+  "total": 2
+}

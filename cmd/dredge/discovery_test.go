@@ -31,3 +31,50 @@ func TestArtistTopTracksUsesTheFirstLinkedDeezerArtistWithTracks(t *testing.T) {
 		t.Errorf("an artist without a Deezer link: %+v, %v", got, err)
 	}
 }
+
+type fakeReleases map[string][]track.Track
+
+func (f fakeReleases) ReleaseTracks(_ context.Context, mbid string) ([]track.Track, error) {
+	return f[mbid], nil
+}
+
+type fakeRanks struct {
+	byISRC map[string]map[string]int
+	asked  []string
+}
+
+func (f *fakeRanks) AlbumRanks(_ context.Context, isrc string) (map[string]int, error) {
+	f.asked = append(f.asked, isrc)
+	return f.byISRC[isrc], nil
+}
+
+func trackTitles(ts []track.Track) []string {
+	out := make([]string, len(ts))
+	for i, t := range ts {
+		out[i] = t.Title
+	}
+	return out
+}
+
+func TestReleaseTracksPutsTheMostPlayedOnDeezerFirst(t *testing.T) {
+	ranks := &fakeRanks{byISRC: map[string]map[string]int{"B": {"B": 10, "C": 900, "D": 40}}}
+	a := artistTracks{
+		releases: fakeReleases{
+			"album":   {{Title: "Intro"}, {Title: "Opener", ISRC: "B"}, {Title: "Hit", ISRC: "C"}, {Title: "Deep Cut", ISRC: "D"}},
+			"single":  {{Title: "Only", ISRC: "S"}},
+			"unknown": {{Title: "One", ISRC: "X"}, {Title: "Two", ISRC: "Y"}},
+		},
+		ranks: ranks,
+	}
+	got, err := a.ReleaseTracks(context.Background(), "album")
+	if want := []string{"Hit", "Deep Cut", "Opener", "Intro"}; err != nil || !reflect.DeepEqual(trackTitles(got), want) {
+		t.Errorf("album = %q, %v; want %q", trackTitles(got), err, want)
+	}
+	if got, err := a.ReleaseTracks(context.Background(), "unknown"); err != nil || !reflect.DeepEqual(trackTitles(got), []string{"One", "Two"}) {
+		t.Errorf("an album Deezer lacks keeps its order: %q, %v", trackTitles(got), err)
+	}
+	ranks.asked = nil
+	if got, err := a.ReleaseTracks(context.Background(), "single"); err != nil || len(got) != 1 || len(ranks.asked) != 0 {
+		t.Errorf("a single needs no ranking: %q, %v, asked %q", trackTitles(got), err, ranks.asked)
+	}
+}

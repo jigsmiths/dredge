@@ -1,0 +1,206 @@
+package recs
+
+import (
+	"context"
+	"fmt"
+	"reflect"
+	"testing"
+	"time"
+
+	"github.com/jigsmiths/dredge/internal/jobs"
+	"github.com/jigsmiths/dredge/internal/listenbrainz"
+	"github.com/jigsmiths/dredge/internal/track"
+)
+
+func release(artist, name string, confidence int) listenbrainz.Release {
+	return listenbrainz.Release{
+		MBID: "rel-" + artist + "-" + name, Name: name, ArtistMBIDs: []string{"mbid-" + artist}, PrimaryType: "Album", Confidence: confidence,
+	}
+}
+
+func (r *rig) radarUser(name string) User {
+	r.t.Helper()
+	u, err := r.s.SaveUser(context.Background(), UserInput{NavidromeUser: name, Password: name + "pass", ListenBrainzUser: name + "-lb", Follow: []string{RadarType}})
+	if err != nil {
+		r.t.Fatal(err)
+	}
+	return u
+}
+
+func (r *rig) radar(u User) []track.Track {
+	r.t.Helper()
+	picks, err := r.s.radar(context.Background(), u, saturday)
+	if err != nil {
+		r.t.Fatal(err)
+	}
+	got := make([]track.Track, len(picks))
+	for i, p := range picks {
+		got[i] = p.Track
+	}
+	return got
+}
+
+func (r *rig) cameOut(user string, rel listenbrainz.Release, tracks ...track.Track) {
+	if r.lb.fresh == nil {
+		r.lb.fresh = map[string][]listenbrainz.Release{}
+	}
+	r.lb.fresh[user] = append(r.lb.fresh[user], rel)
+	r.cat.releases[rel.MBID] = tracks
+}
+
+func TestRadarTakesTheBestKnownNewTrackOfEachReleaseMostPlayedArtistFirst(t *testing.T) {
+	r := newRig(t)
+	u := r.radarUser("alice")
+	r.cameOut("alice-lb", release("Quiet", "Small", 100), songs("Quiet", "Q1", "Q2")...)
+	r.cameOut("alice-lb", release("Loud", "Big", 900),
+		song("Loud", "Intro (Live)", 200), song("Loud", "No Length", 0), song("Loud", "Owned", 200), song("Loud", "Pick Me", 200), song("Loud", "Later", 200))
+	r.lib.own(song("Loud", "Owned", 200))
+
+	remix := release("Remixer", "Rework", 2000)
+	remix.SecondaryType = "Remix"
+	r.cameOut("alice-lb", remix, songs("Remixer", "R1")...)
+	other := release("Odd", "Broadcast", 1900)
+	other.PrimaryType = "Other"
+	r.cameOut("alice-lb", other, songs("Odd", "O1")...)
+	r.cameOut("alice-lb", release("Stage", "Old Song (Live)", 1800), songs("Stage", "Old Song")...)
+	nobody := release("Nobody", "Untitled", 1700)
+	nobody.ArtistMBIDs = nil
+	r.cameOut("alice-lb", nobody, songs("Nobody", "N1")...)
+
+	if got, want := titles(r.radar(u)), []string{"Loud - Pick Me", "Quiet - Q1"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("tracks = %q\nwant %q", got, want)
+	}
+	if want := []string{"rel-Loud-Big", "rel-Quiet-Small"}; !reflect.DeepEqual(r.cat.releasesAsked, want) {
+		t.Errorf("looked up %q, want only %q", r.cat.releasesAsked, want)
+	}
+}
+
+func TestRadarTakesAtMostTwoReleasesOfOneArtist(t *testing.T) {
+	r := newRig(t)
+	u := r.radarUser("alice")
+	r.cameOut("alice-lb", release("Busy", "First", 300), songs("Busy", "A")...)
+	r.cameOut("alice-lb", release("Busy", "Second", 300), songs("Busy", "B")...)
+	r.cameOut("alice-lb", release("Busy", "Third", 300), songs("Busy", "C")...)
+	r.cameOut("alice-lb", release("Calm", "Only", 50), songs("Calm", "D")...)
+	if got, want := titles(r.radar(u)), []string{"Busy - A", "Busy - B", "Calm - D"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("tracks = %q\nwant %q", got, want)
+	}
+}
+
+func TestRadarStopsAtFiftyTracks(t *testing.T) {
+	r := newRig(t)
+	u := r.radarUser("alice")
+	for i := range 70 {
+		n := fmt.Sprintf("Artist %02d", i)
+		r.cameOut("alice-lb", release(n, "New", 100), songs(n, "A")...)
+	}
+	if got := r.radar(u); len(got) != 50 || len(r.cat.releasesAsked) != 50 {
+		t.Errorf("%d tracks from %d releases, want 50 from 50", len(got), len(r.cat.releasesAsked))
+	}
+}
+
+func TestRadarLooksUpAtMostSixtyReleases(t *testing.T) {
+	r := newRig(t)
+	u := r.radarUser("alice")
+	for i := range 70 {
+		r.cameOut("alice-lb", release(fmt.Sprintf("Artist %02d", i), "Unlisted", 100))
+	}
+	if got := r.radar(u); len(got) != 0 || len(r.cat.releasesAsked) != 60 {
+		t.Errorf("%d tracks from %d lookups, want none from 60", len(got), len(r.cat.releasesAsked))
+	}
+}
+
+func TestPollBuildsAReleaseRadarAndReplacesItOnlyWhenSomethingNewIsOut(t *testing.T) {
+	r := newRig(t)
+	u := r.radarUser("alice")
+	r.cameOut("alice-lb", release("Loud", "Big", 900), songs("Loud", "Hit", "Other")...)
+	now := saturday
+	r.s.now = func() time.Time { return now }
+
+	r.poll()
+	js := r.queued()
+	if len(js) != 1 || js[0].URL != "dredge:mix/1" || js[0].Origin != jobs.Recommendation {
+		t.Fatalf("jobs = %+v, want one recommendation job for the radar", js)
+	}
+	cs, _ := r.s.Currents(context.Background())
+	if len(cs) != 1 || cs[0].UserID != u.ID || cs[0].Patch != RadarType || cs[0].Playlist != "dredge:mix/1" ||
+		cs[0].Name != "Release Radar for alice-lb, week of 2026-11-30 Mon" {
+		t.Errorf("current = %+v", cs)
+	}
+	if _, tracks, err := (Mixes{r.conn}).Mix(context.Background(), "1"); err != nil || !reflect.DeepEqual(titles(tracks), []string{"Loud - Hit"}) {
+		t.Errorf("mix 1 = %q, %v", titles(tracks), err)
+	}
+
+	r.lb.fresh["alice-lb"] = []listenbrainz.Release{release("Loud", "Big (Reissue)", 900)}
+	r.cat.releases["rel-Loud-Big (Reissue)"] = songs("Loud", "Hit")
+	now = saturday.AddDate(0, 0, 7)
+	r.poll()
+	cs, _ = r.s.Currents(context.Background())
+	if js := r.queued(); len(js) != 1 || cs[0].Playlist != "dredge:mix/1" {
+		t.Errorf("a week with nothing new replaced the radar: jobs %+v, current %+v", js, cs)
+	}
+
+	r.cameOut("alice-lb", release("Calm", "Only", 50), songs("Calm", "D")...)
+	r.poll()
+	cs, _ = r.s.Currents(context.Background())
+	if js := r.queued(); len(js) != 2 || cs[0].Playlist != "dredge:mix/2" || cs[0].Name != "Release Radar for alice-lb, week of 2026-12-07 Mon" {
+		t.Errorf("after a new release: jobs %+v, current %+v", js, cs)
+	}
+}
+
+func TestUnfollowingTheRadarExpiresItsUnstarredTracksAndLeavesTheDiscoveryAlone(t *testing.T) {
+	const (
+		starred    = "Singles/Loud/Starred.flac"
+		unstarred  = "Singles/Loud/Unstarred.flac"
+		discovered = "Singles/New/One.flac"
+	)
+	ctx := context.Background()
+	r := newRig(t)
+	r.live()
+	for _, f := range []string{starred, unstarred, discovered} {
+		r.provisional(f)
+	}
+	r.nd.index(starred, unstarred, discovered)
+	both := UserInput{NavidromeUser: "alice", Password: "alicepass", ListenBrainzUser: "alice-lb", Follow: []string{DiscoveryType, RadarType}}
+	u, err := r.s.SaveUser(ctx, both)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.current(u, "dredge:mix/1", discovered)
+	r.members("dredge:mix/2", starred, unstarred)
+	if err := r.s.st.setCurrent(ctx, u.ID, RadarType, "dredge:mix/2", "Release Radar for alice-lb"); err != nil {
+		t.Fatal(err)
+	}
+	r.sync()
+	if n := r.nd.listCount(); n != 2 {
+		t.Fatalf("Navidrome has %d playlists, want one for each type", n)
+	}
+	r.nd.mu.Lock()
+	r.nd.starred["alice"] = []string{starred}
+	r.nd.mu.Unlock()
+
+	if _, err := r.s.SaveUser(ctx, UserInput{ID: u.ID, NavidromeUser: "alice", ListenBrainzUser: "alice-lb", Follow: []string{DiscoveryType}}); err != nil {
+		t.Fatal(err)
+	}
+	r.sync()
+	if p := r.onlyList(); p.Name != "Weekly Discovery (alice)" {
+		t.Errorf("the playlist left in Navidrome is %q, want only the discovery", p.Name)
+	}
+	r.expire(t0)
+	r.expire(days(14))
+	if r.exists(unstarred) {
+		t.Error("the unstarred radar track never expired")
+	}
+	if !r.exists(starred) || r.rows()[starred].KeptAt == nil {
+		t.Errorf("the starred radar track: exists=%v row=%+v, want it kept", r.exists(starred), r.rows()[starred])
+	}
+	if !r.exists(discovered) {
+		t.Error("a track of the discovery, which is still followed, expired")
+	}
+}
+
+func TestPlaylistNameOfReleaseRadar(t *testing.T) {
+	if got := playlistName(RadarType, "alice"); got != "Release Radar (alice)" {
+		t.Errorf("name = %q", got)
+	}
+}

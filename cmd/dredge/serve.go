@@ -81,9 +81,10 @@ func serve(ctx context.Context, e *env) error {
 	}()
 	defer func() { stopJobs(); <-jobsDone }()
 
+	mb := musicbrainz.New("", nil)
 	recOpt := recs.Options{
 		DB: d.conn, Jobs: mgr, ListenBrainz: d.listeners, Secret: cfg.SecretKey, NoAPIKey: cfg.APIKey == "", Layout: layout,
-		Catalogue: artistTracks{links: musicbrainz.New("", nil), tops: dz}, Library: d.index,
+		Catalogue: artistTracks{links: mb, tops: dz, releases: mb, ranks: dz}, Library: d.index,
 	}
 	if cfg.NavidromeURL != "" {
 		nd := navidrome.New(cfg.NavidromeURL, nil)
