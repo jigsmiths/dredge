@@ -2,7 +2,7 @@ import { render, screen, waitFor, within } from "@testing-library/svelte";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, expect, test, vi } from "vitest";
 import App from "./App.svelte";
-import { fakeApi, reset } from "./test/fake";
+import { fakeApi, recConfig, recStatus, reset } from "./test/fake";
 
 vi.mock("./api", async (orig) => ({
   ...(await orig<typeof import("./api")>()),
@@ -108,6 +108,27 @@ test("settings save how often wanted tracks are looked for", async () => {
   scheduled.focus();
   await user.keyboard(" ");
   expect(every).toHaveProperty("disabled", true);
+});
+
+test("rebuild asks for a new mix of that user's playlist", async () => {
+  const user = userEvent.setup();
+  fakeApi.recRebuild.mockResolvedValue(undefined);
+  fakeApi.recStatus.mockImplementation(async () => ({
+    ...recStatus(),
+    users: [
+      {
+        ...recConfig().users[0],
+        playlists: [
+          { type: "weekly-discovery", playlist: "dredge:mix/4", name: "Mix", synced: 1, total: 2, found_at: "2026-12-07T00:00:00Z" },
+        ],
+      },
+    ],
+  }));
+  render(App);
+
+  await user.click(await screen.findByRole("button", { name: "Rebuild Weekly Discovery (sam)" }));
+  await waitFor(() => expect(fakeApi.recRebuild).toHaveBeenCalledWith(3, "weekly-discovery"));
+  expect(await screen.findByText(/A new mix is being picked/)).toBeTruthy();
 });
 
 test("removing a user asks first", async () => {

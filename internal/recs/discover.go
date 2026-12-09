@@ -21,7 +21,6 @@ const (
 	seedArtists      = 10
 	mixSize          = 50
 	choicesPerArtist = 5
-	mixEvery         = 7 * 24 * time.Hour
 	// MusicBrainz answers once a second, so this bounds a mix to a few minutes
 	maxArtistLookups = 150
 )
@@ -194,7 +193,12 @@ func rankWeighted(n int, rng *rand.Rand) int {
 }
 
 func weekOf(now time.Time) time.Time {
+	now = now.UTC()
 	return now.AddDate(0, 0, -((int(now.Weekday()) + 6) % 7))
+}
+
+func inTheSameWeek(a, b time.Time) bool {
+	return weekOf(a).Format(time.DateOnly) == weekOf(b).Format(time.DateOnly)
 }
 
 func weekRand(lbUser string, now time.Time) *rand.Rand {
@@ -212,13 +216,13 @@ type mixChoice struct {
 	link, name string
 }
 
-func (s *Service) latestMix(ctx context.Context, u User, patch string, cur Current, now time.Time) (mixChoice, bool, error) {
-	if cur.Playlist != "" {
+func (s *Service) latestMix(ctx context.Context, u User, patch string, cur Current, now time.Time, rebuild bool) (mixChoice, bool, error) {
+	if cur.Playlist != "" && !rebuild {
 		made, ok, err := s.st.mixMadeAt(ctx, cur.Playlist)
 		if err != nil {
 			return mixChoice{}, false, err
 		}
-		if ok && now.Sub(made) < mixEvery {
+		if ok && inTheSameWeek(made, now) {
 			return mixChoice{cur.Playlist, cur.Name}, true, nil
 		}
 	}
@@ -231,6 +235,9 @@ func (s *Service) latestMix(ctx context.Context, u User, patch string, cur Curre
 		return mixChoice{}, false, err
 	}
 	name := mixName(title, u.ListenBrainzUser, now)
+	if rebuild {
+		name += ", rebuilt " + now.UTC().Format("Mon 15:04")
+	}
 	id, err := s.st.saveMix(ctx, u.ID, name, now, picks)
 	if err != nil {
 		return mixChoice{}, false, err
