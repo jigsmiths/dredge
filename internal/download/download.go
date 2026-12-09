@@ -42,6 +42,7 @@ const (
 	NotStocked         // the catalogue does not have the recording
 	Skipped            // nothing to download for this item
 	LossyOnly          // the catalogue only serves it as AAC
+	SessionRequired
 	Failed
 )
 
@@ -57,6 +58,8 @@ func (o Outcome) String() string {
 		return "skipped"
 	case LossyOnly:
 		return "lossy_only"
+	case SessionRequired:
+		return "session_required"
 	}
 	return "failed"
 }
@@ -225,6 +228,8 @@ func outcomeMsg(r Result, took time.Duration) (msg string, problem bool) {
 		return "not stocked by the catalogue", true
 	case r.Outcome == LossyOnly:
 		return "the catalogue only has it as AAC", true
+	case r.Outcome == SessionRequired:
+		return "the catalogue needs a playback session to download", true
 	}
 	return "", false
 }
@@ -250,7 +255,7 @@ func logResult(r Result, took time.Duration) {
 	case r.Outcome == Failed || r.Err != nil:
 		level = slog.LevelWarn
 		args = append(args, "err", r.Err)
-	case r.Outcome == LossyOnly:
+	case r.Outcome == LossyOnly, r.Outcome == SessionRequired:
 		level = slog.LevelWarn
 	case r.Outcome == Downloaded:
 		args = append(args, "bytes", r.Bytes, "took", took.Round(time.Millisecond))
@@ -305,6 +310,9 @@ func one(ctx context.Context, it resolve.Item, src Source, rec Recorder, opt Opt
 	if errors.Is(err, monochrome.ErrLossyOnly) {
 		return Result{Item: it, Outcome: LossyOnly}
 	}
+	if errors.Is(err, monochrome.ErrSessionRequired) {
+		return Result{Item: it, Outcome: SessionRequired}
+	}
 	if err != nil {
 		return fail("download: %w", err)
 	}
@@ -353,7 +361,7 @@ func fetch(ctx context.Context, src Source, mono monochrome.Track, dir string, t
 		if name, err = fetchOnce(ctx, src, mono, dir, tags, wantMS); err == nil {
 			return name, nil
 		}
-		if ctx.Err() != nil || errors.Is(err, monochrome.ErrLossyOnly) || errors.Is(err, errWrongLength) {
+		if ctx.Err() != nil || errors.Is(err, monochrome.ErrLossyOnly) || errors.Is(err, monochrome.ErrSessionRequired) || errors.Is(err, errWrongLength) {
 			break
 		}
 		var rl *monochrome.RateLimited

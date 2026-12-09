@@ -609,8 +609,11 @@ func (m *Manager) process(ctx context.Context, j Job) error {
 	return ctx.Err()
 }
 
+const sessionRequiredReason = "Monochrome needs a playback session"
+
 func (m *Manager) addWanted(ctx context.Context, items []resolve.Item, results []download.Result, origin Origin, already trackPositions) {
 	ctx = context.WithoutCancel(ctx)
+	toSoulseek := map[string]bool{}
 	for i, it := range items {
 		reason, lossy := "", false
 		switch {
@@ -622,12 +625,31 @@ func (m *Manager) addWanted(ctx context.Context, items []resolve.Item, results [
 			reason = "not stocked"
 		case results[i].Outcome == download.LossyOnly:
 			reason, lossy = "lossy only", true
+		case results[i].Outcome == download.SessionRequired:
+			reason, lossy = sessionRequiredReason, true
 		default:
 			continue
 		}
 		t := withoutMatchedISRC(it.Track)
 		if err := m.Store.addWanted(ctx, t, reason, origin, lossy); err != nil {
 			slog.Error("recording a wanted track", "title", t.Title, "err", err)
+			continue
+		}
+		if results[i].Outcome == download.SessionRequired {
+			toSoulseek[wantedKey(t)] = true
+		}
+	}
+	if len(toSoulseek) == 0 {
+		return
+	}
+	ws, err := m.ListWanted(ctx)
+	if err != nil {
+		slog.Error("listing wanted tracks for Soulseek", "err", err)
+		return
+	}
+	for _, w := range ws {
+		if toSoulseek[w.key] {
+			m.queueSoulseek(ctx, w)
 		}
 	}
 }
@@ -730,6 +752,8 @@ func trackStatus(r download.Result, cancelled bool) (status TrackStatus, reason 
 		return TrackNotStocked, ""
 	case r.Outcome == download.LossyOnly:
 		return TrackLossyOnly, ""
+	case r.Outcome == download.SessionRequired:
+		return TrackFailed, sessionRequiredReason
 	case r.Err != nil && cancelled:
 		return TrackPending, ""
 	case r.Err != nil:

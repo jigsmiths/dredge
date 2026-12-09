@@ -1,0 +1,1 @@
+const Wd="__API__",m5="__API__/catalog";function Ua(t){return String(t)}class w5{constructor(e=Wd,s=m5){this.baseUrl=e.replace(/\/+$/,""),this.catalogUrl=s.replace(/\/+$/,""),this.searchCache=new Map}}
