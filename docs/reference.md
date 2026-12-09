@@ -79,7 +79,7 @@ dredge deletes a Navidrome playlist it made when its user is removed, gets anoth
 
 ### Weekly Discovery
 
-A week after a user's last `weekly-discovery` playlist was made, the next check builds a new one, and needs no key for it:
+The first check of each week builds a user's new `weekly-discovery` playlist, and needs no key for it. A week starts on Monday at 00:00 UTC, whatever day the last playlist was made:
 
 1. It reads the user's ListenBrainz listens of the last 90 days and takes the 10 artists they played most in the last 30.
 2. It asks ListenBrainz for artists similar to each of those, in turn, and leaves out every artist the user played in the last 90 days. Artists in the user's mixes of the last 4 weeks come last.
@@ -90,7 +90,7 @@ The picks are the same all week for a user, so a second check that week changes 
 
 ### Release Radar
 
-A week after a user's last `release-radar` playlist was made, the next check builds a new one, and needs no key for it:
+The first check of each week, from Monday at 00:00 UTC, builds a user's new `release-radar` playlist, and needs no key for it:
 
 1. It asks ListenBrainz for everything that came out in the last 30 days, once for all users, and keeps the releases by artists the user played in the last 90 days.
 2. It adds the releases by artists similar to the 25 the user played most, taking each of those 25 in turn, and never an artist the user already played.
