@@ -366,41 +366,58 @@ func (m *Manager) checkWanted(ctx context.Context, force bool) {
 	for i, w := range due {
 		tracks[i] = w.Track()
 	}
+	search := d.Search
+	if m.catalogueGated(ctx) {
+		search = noSearch{}
+	}
 	found := 0
-	for i, it := range resolve.Resolve(ctx, tracks, d.Library, d.Search, d.Workers, nil) {
+	resolve.Resolve(ctx, tracks, d.Library, search, d.Workers, func(it resolve.Item) {
 		if ctx.Err() != nil {
 			return
 		}
-		w := due[i]
-		switch it.Status {
-		case resolve.Need:
-			if w.LossyInCatalogue {
-				m.queueSoulseek(ctx, w)
-				err = m.CheckedWanted(ctx, w.ID, w.Reason)
-				break
-			}
-			if _, _, err := m.submitTrack(ctx, it.Track.ISRC, it.Track.Title, it.Track.Artists, w.Origin, w.key); err != nil {
-				slog.Error("queueing a wanted track", "title", w.Title, "err", err)
-				continue
-			}
+		if m.settleWanted(ctx, due[it.Pos], it) {
 			found++
-			err = m.DeleteWanted(ctx, w.ID)
-		case resolve.Have:
-			m.placed(ctx, w.key, d.Layout.Rel(it.Path), w.Origin, false)
-			fallthrough
-		case resolve.Duplicate:
-			err = m.DeleteWanted(ctx, w.ID)
-		case resolve.NoMatch, resolve.Ambiguous:
-			m.queueSoulseek(ctx, w)
-			fallthrough
-		default:
-			err = m.CheckedWanted(ctx, w.ID, it.Reason)
 		}
-		if err != nil {
-			slog.Error("updating a wanted track", "title", w.Title, "err", err)
-		}
+	})
+	if ctx.Err() != nil {
+		return
 	}
 	slog.Info("wanted tracks checked", "checked", len(due), "queued", found)
+}
+
+// settleWanted acts on one wanted track as soon as it is looked up, so a check
+// that is interrupted keeps what it had done. It reports whether the track was
+// queued from the catalogue.
+func (m *Manager) settleWanted(ctx context.Context, w Wanted, it resolve.Item) (queued bool) {
+	var err error
+	switch it.Status {
+	case resolve.Need:
+		if w.LossyInCatalogue {
+			m.queueSoulseek(ctx, w)
+			err = m.CheckedWanted(ctx, w.ID, w.Reason)
+			break
+		}
+		if _, _, err := m.submitTrack(ctx, it.Track.ISRC, it.Track.Title, it.Track.Artists, w.Origin, w.key); err != nil {
+			slog.Error("queueing a wanted track", "title", w.Title, "err", err)
+			return false
+		}
+		queued = true
+		err = m.DeleteWanted(ctx, w.ID)
+	case resolve.Have:
+		m.placed(ctx, w.key, m.deps.Layout.Rel(it.Path), w.Origin, false)
+		fallthrough
+	case resolve.Duplicate:
+		err = m.DeleteWanted(ctx, w.ID)
+	case resolve.NoMatch, resolve.Ambiguous:
+		m.queueSoulseek(ctx, w)
+		fallthrough
+	default:
+		err = m.CheckedWanted(ctx, w.ID, it.Reason)
+	}
+	if err != nil {
+		slog.Error("updating a wanted track", "title", w.Title, "err", err)
+	}
+	return queued
 }
 
 func (m *Manager) work(root context.Context, j Job) {
@@ -637,6 +654,7 @@ func (m *Manager) addWanted(ctx context.Context, items []resolve.Item, results [
 		}
 		if results[i].Outcome == download.SessionRequired {
 			toSoulseek[wantedKey(t)] = true
+			m.gateCatalogue(ctx)
 		}
 	}
 	if len(toSoulseek) == 0 {
