@@ -6,6 +6,7 @@ import (
 	"encoding/binary"
 	"errors"
 	"io/fs"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"strings"
@@ -375,6 +376,25 @@ func TestScanIsIncremental(t *testing.T) {
 	}
 	if _, ok, _ := x.ByISRC(ctx, "BBB"); ok {
 		t.Error("a deleted file is still indexed")
+	}
+}
+
+func TestScanLogsHowLongItTookAndWhatItFound(t *testing.T) {
+	var buf strings.Builder
+	prev := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&buf, nil)))
+	t.Cleanup(func() { slog.SetDefault(prev) })
+
+	x := newIndex(t)
+	root := t.TempDir()
+	writeFLAC(t, filepath.Join(root, "a.flac"), flacmeta.Tags{Title: "A", Artists: []string{"X"}, ISRC: "AAA"})
+	if _, err := x.Scan(context.Background(), Layout{Root: root, SinglesDir: "Singles"}); err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{`msg="library scanned"`, "took=", "files=1", "indexed=1", "unchanged=0"} {
+		if !strings.Contains(buf.String(), want) {
+			t.Errorf("log lacks %s:\n%s", want, buf.String())
+		}
 	}
 }
 
