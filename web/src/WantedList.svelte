@@ -8,7 +8,10 @@
     onfail,
   }: { wanted: Wanted[]; onchange: () => Promise<void>; onfail: (e: unknown) => void } = $props();
 
+  const pageSize = 10;
+
   let checking = $state(false);
+  let shown = $state(pageSize);
 
   async function checkNow() {
     checking = true;
@@ -33,13 +36,13 @@
 
 {#if wanted.length}
   <div class="heading">
-    <h2>Wanted</h2>
+    <h2>Wanted ({wanted.length})</h2>
     <Button onclick={checkNow} disabled={checking}>
       {#if checking}<span class="spinner" aria-hidden="true"></span>Checking{:else}Check now{/if}
     </Button>
   </div>
   <p class="muted">Not in the catalogue yet. Looked for again regularly and downloaded when found.</p>
-  {#each wanted as w (w.id)}
+  {#each wanted.slice(0, shown) as w (w.id)}
     <div class="row want">
       <span class="name">{w.title}</span>
       <span class="muted">{w.artists.join(", ")}{#if w.checked_at} · checked {ago(w.checked_at)}{/if}</span>
@@ -48,6 +51,9 @@
       </Button>
     </div>
   {/each}
+  {#if wanted.length > shown}
+    <Button onclick={() => (shown += pageSize)}>Show more</Button>
+  {/if}
 {/if}
 
 <style>
