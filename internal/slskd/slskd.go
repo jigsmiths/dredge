@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"net"
 	"net/http"
 	"net/url"
 	"os"
@@ -35,7 +36,18 @@ const (
 	subdir        = "dredge"        // under slskd's downloads folder, apart from other clients
 	busyWait      = 2 * time.Second // slskd refuses a search while it starts another
 	busyTries     = 5
+	downWait      = 5 * time.Second // slskd starts alongside dredge and may not be listening yet
+	downTries     = 24
 )
+
+// ErrUnavailable means slskd could not be reached, even after waiting.
+var ErrUnavailable = errors.New("slskd not reachable")
+
+func unreachable(err error) bool {
+	var oe *net.OpError
+	var he *httpError
+	return errors.As(err, &oe) || (errors.As(err, &he) && he.status >= http.StatusBadGateway)
+}
 
 type Client struct {
 	base, key string
@@ -136,16 +148,24 @@ type search struct {
 func (c *Client) search(ctx context.Context, text string) ([]Response, error) {
 	var s search
 	body := map[string]any{"searchText": text, "searchTimeout": c.query.Milliseconds(), "filterResponses": true}
-	for try := 1; ; try++ {
+	for busy, down := 1, 0; ; {
 		err := c.call(ctx, http.MethodPost, "/api/v0/searches", body, &s)
 		if err == nil {
 			break
 		}
 		var he *httpError
-		if !errors.As(err, &he) || he.status != http.StatusTooManyRequests || try == busyTries {
+		wait := busyWait
+		switch {
+		case errors.As(err, &he) && he.status == http.StatusTooManyRequests && busy < busyTries:
+			busy++
+		case unreachable(err) && down < downTries:
+			down, wait = down+1, downWait
+		case unreachable(err):
+			return nil, fmt.Errorf("slskd: search: %w: %w", ErrUnavailable, err)
+		default:
 			return nil, fmt.Errorf("slskd: search: %w", err)
 		}
-		if err := c.sleep(ctx, busyWait); err != nil {
+		if err := c.sleep(ctx, wait); err != nil {
 			return nil, err
 		}
 	}
