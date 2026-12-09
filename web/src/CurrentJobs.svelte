@@ -1,4 +1,10 @@
 <script lang="ts">
+  import { Button } from "@ui-sdk/svelte/button";
+  import {
+    SegmentedControl,
+    SegmentedControlIndicator,
+    SegmentedControlItem,
+  } from "@ui-sdk/svelte/segmented-control";
   import { count, jobLabel, size, type Job } from "./api";
   import { Progress, ProgressIndicator, ProgressLabel, ProgressTrack, ProgressValue } from "@ui-sdk/svelte/progress";
   import Loading from "./Loading.svelte";
@@ -10,10 +16,31 @@
     count(j, "failed") + count(j, "not_stocked") + count(j, "lossy_only") + count(j, "no_match") + count(j, "ambiguous");
   const ahead = (j: Job) => jobs.filter((o) => o.id < j.id).length;
   const latest = (j: Job) => j.activity?.recent[j.activity.recent.length - 1];
+
+  let filter = $state<string | null>("progress");
+
+  const waiting = (j: Job) => j.status === "queued";
+  const inProgress = $derived(jobs.filter((j) => !waiting(j)));
+  const queued = $derived(jobs.filter(waiting));
+  const shown = $derived(
+    [...(filter === "queued" ? queued : filter === "all" ? jobs : inProgress)].sort(
+      (a, b) => Number(waiting(a)) - Number(waiting(b)) || a.id - b.id,
+    ),
+  );
 </script>
 
-<h2>Now</h2>
-{#each jobs as j (j.id)}
+<div class="heading">
+  <h2>Now</h2>
+  {#if jobs.length}
+    <SegmentedControl aria-label="Show jobs" bind:value={filter}>
+      <SegmentedControlIndicator />
+      <SegmentedControlItem value="progress">In progress ({inProgress.length})</SegmentedControlItem>
+      <SegmentedControlItem value="queued">Queued ({queued.length})</SegmentedControlItem>
+      <SegmentedControlItem value="all">All</SegmentedControlItem>
+    </SegmentedControl>
+  {/if}
+</div>
+{#each shown as j (j.id)}
   <a class="row job" href={`#/jobs/${j.id}`}>
     <span class="name">{jobLabel(j)}</span>
     <span class="chip {j.status}">{j.status}</span>
@@ -59,7 +86,12 @@
   </a>
 {:else}
   {#if loaded}
-    <p class="muted">Nothing running.</p>
+    <p class="muted">
+      Nothing {filter === "queued" ? "queued" : "running"}.
+      {#if filter === "progress" && queued.length}
+        <Button onclick={() => (filter = "queued")}>{queued.length} queued</Button>
+      {/if}
+    </p>
   {:else}
     <Loading label="Loading jobs" />
   {/if}
