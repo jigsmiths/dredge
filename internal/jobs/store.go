@@ -221,14 +221,26 @@ func (s *Store) latest(ctx context.Context, url string) (Job, error) {
 	return j, err
 }
 
-// List returns jobs newest first, optionally only those with status.
+const (
+	activeSQL   = `status IN ('queued','resolving','running')`
+	finishedSQL = `NOT (` + activeSQL + `)`
+	newest200   = ` ORDER BY id DESC LIMIT 200`
+)
+
+// List returns jobs newest first, optionally only those with status. Active
+// jobs are all returned; only finished ones are capped.
 func (s *Store) List(ctx context.Context, status string) ([]Job, error) {
-	newest, args := `SELECT id FROM jobs`, []any{}
-	if status != "" {
-		newest += ` WHERE status = ?`
-		args = append(args, status)
+	var newest string
+	args := []any{}
+	switch {
+	case status == "":
+		newest = `SELECT id FROM jobs WHERE ` + activeSQL +
+			` UNION SELECT id FROM (SELECT id FROM jobs WHERE ` + finishedSQL + newest200 + `)`
+	case Status(status).active():
+		newest, args = `SELECT id FROM jobs WHERE status = ?`, append(args, status)
+	default:
+		newest, args = `SELECT id FROM jobs WHERE status = ?`+newest200, append(args, status)
 	}
-	newest += ` ORDER BY id DESC LIMIT 200`
 
 	out := []Job{}
 	byID := map[int64]int{}

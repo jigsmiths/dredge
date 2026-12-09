@@ -3,6 +3,7 @@ package jobs
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -522,5 +523,35 @@ func TestListIsNewestFirstAndFiltersByStatus(t *testing.T) {
 	only, _ := r.m.List(context.Background(), string(Cancelled))
 	if len(only) != 1 || only[0].ID != a.ID {
 		t.Errorf("cancelled = %+v", only)
+	}
+}
+
+func TestListKeepsEveryActiveJobPastTheHistoryCap(t *testing.T) {
+	r := newRig(t)
+	ctx := context.Background()
+	first, _, err := r.m.Create(ctx, "https://example.test/0", Requested, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := r.m.SetStatus(ctx, first.ID, Running, ""); err != nil {
+		t.Fatal(err)
+	}
+	const queued = 250
+	for i := 1; i <= queued; i++ {
+		if _, _, err := r.m.Create(ctx, fmt.Sprintf("https://example.test/%d", i), Requested, nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	all, err := r.m.List(ctx, "")
+	if err != nil || len(all) != queued+1 {
+		t.Fatalf("listed %d jobs (err=%v), want %d", len(all), err, queued+1)
+	}
+	running, _ := r.m.List(ctx, string(Running))
+	if len(running) != 1 || running[0].ID != first.ID {
+		t.Errorf("running = %+v", running)
+	}
+	waiting, _ := r.m.List(ctx, string(Queued))
+	if len(waiting) != queued {
+		t.Errorf("queued = %d, want %d", len(waiting), queued)
 	}
 }
