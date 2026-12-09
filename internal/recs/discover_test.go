@@ -178,7 +178,7 @@ func TestPickFromLeansToTheBestKnownOfTheTopFive(t *testing.T) {
 	}
 }
 
-func TestPollBuildsAWeeklyDiscoveryAndKeepsItForAWeek(t *testing.T) {
+func TestPollBuildsAWeeklyDiscoveryAndKeepsItUntilMonday(t *testing.T) {
 	r := newRig(t)
 	u := r.discoveryUser("alice")
 	r.tasteWithOneChoicePerArtist("alice-lb")

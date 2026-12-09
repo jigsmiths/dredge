@@ -216,8 +216,8 @@ type mixChoice struct {
 	link, name string
 }
 
-func (s *Service) latestMix(ctx context.Context, u User, patch string, cur Current, now time.Time) (mixChoice, bool, error) {
-	if cur.Playlist != "" {
+func (s *Service) latestMix(ctx context.Context, u User, patch string, cur Current, now time.Time, rebuild bool) (mixChoice, bool, error) {
+	if cur.Playlist != "" && !rebuild {
 		made, ok, err := s.st.mixMadeAt(ctx, cur.Playlist)
 		if err != nil {
 			return mixChoice{}, false, err
@@ -235,6 +235,9 @@ func (s *Service) latestMix(ctx context.Context, u User, patch string, cur Curre
 		return mixChoice{}, false, err
 	}
 	name := mixName(title, u.ListenBrainzUser, now)
+	if rebuild {
+		name += ", rebuilt " + now.UTC().Format("Mon 15:04")
+	}
 	id, err := s.st.saveMix(ctx, u.ID, name, now, picks)
 	if err != nil {
 		return mixChoice{}, false, err

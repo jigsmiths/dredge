@@ -43,6 +43,7 @@ With `DREDGE_API_KEY` set, send `X-Api-Key` on `/api` calls. `/health` and the w
 | `POST /api/recs/users` | `{"navidrome_user", "navidrome_password", "listenbrainz_user", "follow"}`; 201, or 400 when Navidrome refuses the login or ListenBrainz does not know the user |
 | `PUT /api/recs/users/{id}` | the same; an empty password keeps the stored one |
 | `DELETE /api/recs/users/{id}` | forget a user; their Navidrome playlist is left alone |
+| `POST /api/recs/users/{id}/rebuild/{type}` | build that user's playlist of that type again now; 202, or 404 when the user does not follow the type |
 | `GET /health` | liveness |
 
 `dredge serve` runs up to `JOBS` jobs at once, each with `WORKERS` tracks in parallel. A rate limit from Monochrome pauses all of them. It keeps progress in the database, so a restart picks up where it stopped.
@@ -72,6 +73,8 @@ A FLAC qualifies when its length is within 5s, its file name is the title and an
 Each user on the recommendations page has a Navidrome username and password, a ListenBrainz username and the playlist types to follow. The types are `weekly-discovery` and `release-radar`, and dredge makes both from the user's listens. Before it saves a user, dredge logs in to Navidrome and looks the listener up on ListenBrainz, so it refuses a typo. dredge stores the password encrypted and no API returns it. Without `DREDGE_API_KEY` dredge saves no users, because anyone could then change them.
 
 Every `check_interval`, dredge looks at each user's followed types and makes a new playlist for any that is due. The interval is 6h unless you change it on the page. dredge queues a new playlist as a job of its own, like a pasted link. The new playlist replaces the previous one as the user's current playlist. If the job for a current playlist ended with failed tracks, the next check runs that job again.
+
+Rebuild on the recommendations page builds one user's playlist of one type again without waiting for the next week. The new playlist never repeats a track of an earlier one, so the tracks it replaces leave the playlist and expire as described below. If dredge finds nothing new, the playlist stays as it is. The name of a rebuilt playlist ends with the day and UTC time of the rebuild. The next playlist still comes on Monday.
 
 For each user and type, dredge keeps one public Navidrome playlist, owned by that user and named like `Weekly Discovery (alice)`. Every five minutes dredge sets the playlist to the tracks of the current recommendation that Navidrome has indexed. A track that arrives later from the wanted list joins the playlist on a later round. Starting a Navidrome scan needs an admin, so a new file shows up only after Navidrome's own scan. dredge finds the playlist again by its id, so you can rename it in Navidrome.
 

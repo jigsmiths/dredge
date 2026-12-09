@@ -142,6 +142,22 @@ func TestRecsStatusAndCheckNow(t *testing.T) {
 	}
 }
 
+func TestRebuildIsAcceptedOnlyForATypeTheUserFollows(t *testing.T) {
+	h := recsServer(t, "k")
+	key := []string{"X-Api-Key", "k"}
+	call(t, h, "POST", "/api/recs/users", `{"navidrome_user":"alice","navidrome_password":"right","listenbrainz_user":"alice-lb","follow":["release-radar"]}`, key...)
+	for path, want := range map[string]int{
+		"/api/recs/users/1/rebuild/release-radar":    http.StatusAccepted,
+		"/api/recs/users/1/rebuild/weekly-discovery": http.StatusNotFound,
+		"/api/recs/users/2/rebuild/release-radar":    http.StatusNotFound,
+		"/api/recs/users/x/rebuild/release-radar":    http.StatusNotFound,
+	} {
+		if code, _, raw := call(t, h, "POST", path, "", key...); code != want {
+			t.Errorf("%s = %d %s, want %d", path, code, raw, want)
+		}
+	}
+}
+
 func TestWithoutRecsTheRoutesAreNotThere(t *testing.T) {
 	h := newServer(t, "")
 	if code, _, _ := call(t, h, "GET", "/api/recs/settings", ""); code != http.StatusNotFound {
