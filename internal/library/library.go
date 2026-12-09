@@ -359,6 +359,16 @@ func (x *Index) stamps(ctx context.Context, prefix string) (map[string]stamp, er
 // Scan brings the index in line with the files under the library root. Files
 // whose size and modification time are unchanged are not read again.
 func (x *Index) Scan(ctx context.Context, l Layout) (ScanStats, error) {
+	start := time.Now()
+	st, err := x.scan(ctx, l)
+	if err == nil {
+		slog.Info("library scanned", "took", time.Since(start).Round(time.Millisecond), "files", st.Files,
+			"unchanged", st.Unchanged, "indexed", st.Indexed, "removed", st.Removed)
+	}
+	return st, err
+}
+
+func (x *Index) scan(ctx context.Context, l Layout) (ScanStats, error) {
 	var st ScanStats
 	root := l.Root
 	if fi, err := os.Stat(root); err != nil || !fi.IsDir() {
