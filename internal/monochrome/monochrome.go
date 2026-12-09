@@ -44,6 +44,10 @@ var ErrNotStocked = errors.New("monochrome: not stocked")
 // ErrLossyOnly means the catalogue serves the recording as AAC, not FLAC.
 var ErrLossyOnly = errors.New("monochrome: only available as lossy AAC")
 
+var ErrSessionRequired = errors.New("monochrome: a playback session is required to download")
+
+const sessionRequiredCode = "SESSION_REQUIRED"
+
 type Track struct {
 	ID         string
 	Title      string
@@ -97,7 +101,7 @@ func sleep(ctx context.Context, d time.Duration) error {
 var (
 	metaRefreshRe = regexp.MustCompile(`(?i)<meta[^>]+http-equiv=["']?refresh["']?[^>]+content=["'][^"']*?url=([^"'\s>]+)`)
 	bundleRe      = regexp.MustCompile(`<script[^>]+src=["']([^"']*assets/index-[^"']+\.js)`)
-	clientDefault = regexp.MustCompile(`constructor\(([\w$]+)=([\w$]+)\)\{this\.baseUrl=`)
+	clientDefault = regexp.MustCompile(`constructor\(([\w$]+)=([\w$]+)(?:,[\w$]+=[\w$]+)*\)\{this\.baseUrl=`)
 )
 
 // apiBase is where the tracks API lives now. If rediscovery fails, the last
@@ -540,7 +544,14 @@ func (c *Client) open(ctx context.Context, u string, from int64) (*http.Response
 		return nil, err
 	}
 	if from == 0 && resp.StatusCode != http.StatusOK {
+		var body []byte
+		if resp.StatusCode == http.StatusUnauthorized {
+			body, _ = io.ReadAll(io.LimitReader(resp.Body, 1024))
+		}
 		_ = resp.Body.Close()
+		if bytes.Contains(body, []byte(sessionRequiredCode)) {
+			return nil, ErrSessionRequired
+		}
 		if resp.StatusCode == http.StatusTooManyRequests {
 			return nil, &RateLimited{RetryAfter: retryAfter(resp)}
 		}

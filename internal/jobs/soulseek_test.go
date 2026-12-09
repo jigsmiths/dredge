@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jigsmiths/dredge/internal/monochrome"
 	"github.com/jigsmiths/dredge/internal/slskd"
 	"github.com/jigsmiths/dredge/internal/track"
 )
@@ -128,6 +129,24 @@ func TestATrackTheCatalogueOnlyHasAsAACIsLookedForOnSoulseek(t *testing.T) {
 		t.Fatalf("job = %+v, want a done Soulseek job and no catalogue job", j)
 	}
 	r.waitWanted("emptied", func(ws map[string]Wanted) bool { return len(ws) == 0 })
+}
+
+func TestATrackTheCatalogueWillNotServeWithoutASessionGoesStraightToSoulseek(t *testing.T) {
+	r := newRig(t)
+	s := &fakeSoulseek{t: t, ms: 200000}
+	r.m.deps.Soulseek = s
+	r.src.failFor = map[string]error{"ISRC1": monochrome.ErrSessionRequired}
+	r.start()
+	j := r.submit(plID2)
+	r.waitFor(j.ID, Done, Partial)
+
+	r.waitWanted("emptied", func(ws map[string]Wanted) bool { return len(ws) == 0 })
+	if s.fetched() != 1 {
+		t.Errorf("Soulseek was asked %d times, want once without a wanted check", s.fetched())
+	}
+	if ts := r.tracks(j.ID); ts["Barracuda"].Status != TrackFailed {
+		t.Errorf("Barracuda = %+v, want it shown as failed on the catalogue job", ts["Barracuda"])
+	}
 }
 
 func TestAWantedTrackStaysWhenSoulseekHasNoFileThatFits(t *testing.T) {

@@ -42,10 +42,11 @@ type fake struct {
 	release    func(w http.ResponseWriter, r *http.Request)
 	webBroken  bool
 	apiPrefix  string
+	bundle     string
 }
 
 func newFake(t *testing.T) *fake {
-	f := &fake{t: t, apiPrefix: "/api"}
+	f := &fake{t: t, apiPrefix: "/api", bundle: "bundle.js"}
 	f.search = func(q string) string { return fixture(t, "search_barracuda.json") }
 	mux := http.NewServeMux()
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
@@ -60,7 +61,7 @@ func newFake(t *testing.T) *fake {
 		_, _ = fmt.Fprint(w, fixture(t, "page.html"))
 	})
 	mux.HandleFunc("/assets/index-BwwE3IeY.js", func(w http.ResponseWriter, r *http.Request) {
-		_, _ = fmt.Fprint(w, strings.ReplaceAll(fixture(t, "bundle.js"), "__API__", f.srv.URL+f.apiPrefix))
+		_, _ = fmt.Fprint(w, strings.ReplaceAll(fixture(t, f.bundle), "__API__", f.srv.URL+f.apiPrefix))
 	})
 	mux.HandleFunc("/old/", func(w http.ResponseWriter, r *http.Request) {
 		_, _ = fmt.Fprintf(w, `<html><head><meta http-equiv="refresh" content="0; url=%s/"></head></html>`, f.srv.URL)
@@ -347,6 +348,14 @@ func TestDiscoveryFailureWithNothingKnownIsAnError(t *testing.T) {
 	}
 }
 
+func TestDiscoveryReadsABundleWithAnExtraCatalogDefault(t *testing.T) {
+	f := newFake(t)
+	f.bundle = "bundle_catalog.js"
+	if _, err := f.client().Find(context.Background(), "USSM10009075", "Heart", "Barracuda"); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestMetaRefreshToANewDomainIsFollowed(t *testing.T) {
 	f := newFake(t)
 	c := New(f.srv.URL+"/old/", "", f.srv.Client())
@@ -419,6 +428,31 @@ func TestDownloadCutOffBeforeAnyBytesIsNotCalledNotFLAC(t *testing.T) {
 	_, err := f.client().Download(context.Background(), Track{ID: "1"}, &bytes.Buffer{})
 	if err == nil || strings.Contains(err.Error(), "not a FLAC") {
 		t.Fatalf("err = %v, want the read error, not a verdict on bytes that never came", err)
+	}
+}
+
+func TestDownloadNamesAMissingPlaybackSession(t *testing.T) {
+	f := newFake(t)
+	f.track = func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusUnauthorized)
+		_, _ = fmt.Fprint(w, `{"error":"SESSION_REQUIRED"}`)
+	}
+	var buf bytes.Buffer
+	_, err := f.client().Download(context.Background(), Track{ID: "1"}, &buf)
+	if !errors.Is(err, ErrSessionRequired) {
+		t.Fatalf("err = %v, want ErrSessionRequired", err)
+	}
+	if buf.Len() != 0 {
+		t.Errorf("wrote %d bytes without a session", buf.Len())
+	}
+}
+
+func TestDownloadLeavesOtherUnauthorizedAnswersAsPlainErrors(t *testing.T) {
+	f := newFake(t)
+	f.track = func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusUnauthorized) }
+	_, err := f.client().Download(context.Background(), Track{ID: "1"}, &bytes.Buffer{})
+	if err == nil || errors.Is(err, ErrSessionRequired) {
+		t.Fatalf("err = %v, want a plain HTTP 401 error", err)
 	}
 }
 
