@@ -131,6 +131,7 @@ export const api = {
   recs: () => call<RecConfig>("GET", "/recs/settings"),
   recStatus: () => call<RecStatus>("GET", "/recs"),
   recCheck: () => call<void>("POST", "/recs/check"),
+  recRebuild: (userId: number, type: string) => call<void>("POST", `/recs/users/${userId}/rebuild/${type}`),
   saveRecSettings: (s: RecSettings) => call<RecSettings>("PUT", "/recs/settings", s),
   saveRecUser: (u: RecUserInput, id?: number) =>
     id ? call<RecUser>("PUT", `/recs/users/${id}`, u) : call<RecUser>("POST", "/recs/users", u),

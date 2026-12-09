@@ -17,6 +17,7 @@ export const fakeApi = {
   recs: vi.fn<() => Promise<RecConfig>>(),
   recStatus: vi.fn<() => Promise<RecStatus>>(),
   recCheck: vi.fn(),
+  recRebuild: vi.fn(),
   saveRecSettings: vi.fn(),
   wantSettings: vi.fn(),
   saveWantSettings: vi.fn(),

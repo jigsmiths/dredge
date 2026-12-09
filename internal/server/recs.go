@@ -20,6 +20,7 @@ func (a *api) recsRoutes(r chi.Router) {
 	r.Post("/users", a.saveRecsUser)
 	r.Put("/users/{id}", a.saveRecsUser)
 	r.Delete("/users/{id}", a.deleteRecsUser)
+	r.Post("/users/{id}/rebuild/{type}", a.rebuildRecsMix)
 }
 
 func recsFail(w http.ResponseWriter, err error) {
@@ -52,6 +53,19 @@ func (a *api) recsStatus(w http.ResponseWriter, r *http.Request) {
 
 func (a *api) recsCheck(w http.ResponseWriter, _ *http.Request) {
 	a.Recs.CheckNow()
+	w.WriteHeader(http.StatusAccepted)
+}
+
+func (a *api) rebuildRecsMix(w http.ResponseWriter, r *http.Request) {
+	id, err := strconv.ParseInt(chi.URLParam(r, "id"), 10, 64)
+	if err != nil {
+		recsFail(w, recs.ErrNotFound)
+		return
+	}
+	if err := a.Recs.AskForRebuild(r.Context(), id, chi.URLParam(r, "type")); err != nil {
+		recsFail(w, err)
+		return
+	}
 	w.WriteHeader(http.StatusAccepted)
 }
 

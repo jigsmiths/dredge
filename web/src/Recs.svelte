@@ -156,10 +156,18 @@
     {/if}
     {#each status.users as u (u.id)}
       {#each u.playlists as p (p.type)}
-        <div class="row pl">
+        <div class="row mix">
           <span class="name">{label(p.type)} ({u.navidrome_user})</span>
           <span class="muted"
             >{p.name} · {p.synced} of {p.total} in Navidrome{#if p.synced_at} · synced {ago(p.synced_at)}{/if}</span
+          >
+          <Button
+            aria-label="Rebuild {label(p.type)} ({u.navidrome_user})"
+            disabled={busy}
+            onclick={() =>
+              run("A new mix is being picked. The playlist stays as it is if nothing new is found.", () =>
+                api.recRebuild(u.id, p.type),
+              )}>Rebuild</Button
           >
         </div>
       {:else}
@@ -293,6 +301,9 @@
   .pl {
     grid-template-columns: 1fr 2fr;
   }
+  .mix {
+    grid-template-columns: 1fr 2fr auto;
+  }
   .user {
     grid-template-columns: 1fr 2fr auto auto;
   }
@@ -315,9 +326,13 @@
     .pair {
       grid-template-columns: 1fr;
     }
+    .mix {
+      grid-template-columns: 1fr auto;
+    }
     .user {
       grid-template-columns: 1fr auto auto;
     }
+    .mix .muted,
     .user .muted {
       grid-row: 2;
       grid-column: 1 / -1;

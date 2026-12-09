@@ -48,6 +48,21 @@ func (s *Service) CheckNow() {
 	s.Kick()
 }
 
+func (s *Service) AskForRebuild(ctx context.Context, userID int64, patch string) error {
+	u, err := s.st.user(ctx, userID)
+	if err != nil {
+		return err
+	}
+	if !slices.Contains(u.Follow, patch) {
+		return ErrNotFound
+	}
+	s.mu.Lock()
+	s.rebuildAsked[mixOwner{userID, patch}] = true
+	s.mu.Unlock()
+	s.CheckNow()
+	return nil
+}
+
 func (s *Service) pollDue(ctx context.Context, now time.Time) bool {
 	s.mu.Lock()
 	force, retryAt := s.force, s.retryAt
@@ -85,11 +100,20 @@ func (s *Service) Poll(ctx context.Context) error {
 			if i := slices.IndexFunc(currents, func(c Current) bool { return c.UserID == u.ID && c.Patch == patch }); i >= 0 {
 				cur = currents[i]
 			}
-			mix, found, err := s.latestMix(ctx, u, patch, cur, s.now())
+			owner := mixOwner{u.ID, patch}
+			s.mu.Lock()
+			rebuild := s.rebuildAsked[owner]
+			s.mu.Unlock()
+			mix, found, err := s.latestMix(ctx, u, patch, cur, s.now(), rebuild)
 			if err != nil {
 				errs = append(errs, fmt.Errorf("%s, %s: %w", u.ListenBrainzUser, patch, err))
 				retryAt = time.Now().Add(retryAfterFailure)
 				continue
+			}
+			if rebuild {
+				s.mu.Lock()
+				delete(s.rebuildAsked, owner)
+				s.mu.Unlock()
 			}
 			if !found {
 				slog.Info("no new recommendation playlist: nothing to put in it", "user", u.NavidromeUser, "type", patch)

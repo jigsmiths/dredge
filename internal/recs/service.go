@@ -58,13 +58,22 @@ type Service struct {
 	fresh        []listenbrainz.Release
 	freshLoaded  bool
 	force        bool
+	rebuildAsked map[mixOwner]bool
 	retryAt      time.Time
 	unindexed    int
 	kick         chan struct{}
 }
 
+type mixOwner struct {
+	userID int64
+	patch  string
+}
+
 func New(opt Options) *Service {
-	return &Service{opt: opt, st: store{opt.DB}, now: time.Now, songIDByPath: map[string]string{}, kick: make(chan struct{}, 1)}
+	return &Service{
+		opt: opt, st: store{opt.DB}, now: time.Now, songIDByPath: map[string]string{},
+		rebuildAsked: map[mixOwner]bool{}, kick: make(chan struct{}, 1),
+	}
 }
 
 func (s *Service) Ready() string {

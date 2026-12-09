@@ -178,7 +178,7 @@ func TestPickFromLeansToTheBestKnownOfTheTopFive(t *testing.T) {
 	}
 }
 
-func TestPollBuildsAWeeklyDiscoveryAndKeepsItForAWeek(t *testing.T) {
+func TestPollBuildsAWeeklyDiscoveryAndKeepsItUntilMonday(t *testing.T) {
 	r := newRig(t)
 	u := r.discoveryUser("alice")
 	r.tasteWithOneChoicePerArtist("alice-lb")
@@ -200,18 +200,18 @@ func TestPollBuildsAWeeklyDiscoveryAndKeepsItForAWeek(t *testing.T) {
 		t.Errorf("mix 1 = %q, %+v, %v", name, tracks, err)
 	}
 
-	now = saturday.AddDate(0, 0, 6)
+	r.cat.top["mbid-New"] = append(r.cat.top["mbid-New"], song("New", "Four", 200))
+	now = time.Date(2026, 12, 7, 1, 0, 0, 0, time.FixedZone("two hours east of UTC", 2*60*60))
 	r.poll()
 	if js := r.queued(); len(js) != 1 {
-		t.Errorf("a mix six days old was replaced: %+v", js)
+		t.Errorf("a mix was replaced while it was still Sunday in UTC: %+v", js)
 	}
 
-	r.cat.top["mbid-New"] = append(r.cat.top["mbid-New"], song("New", "Four", 200))
-	now = saturday.AddDate(0, 0, 7)
+	now = time.Date(2026, 12, 7, 0, 0, 0, 0, time.UTC)
 	r.poll()
 	cs, _ = r.s.Currents(context.Background())
 	if js := r.queued(); len(js) != 2 || cs[0].Playlist != "dredge:mix/2" || cs[0].Name != "Weekly Discovery for alice-lb, week of 2026-12-07 Mon" {
-		t.Errorf("a week later: jobs %+v, current %+v", js, cs)
+		t.Errorf("on Monday, two days after the mix was made: jobs %+v, current %+v", js, cs)
 	}
 }
 
