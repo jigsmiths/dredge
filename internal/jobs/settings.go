@@ -3,8 +3,11 @@ package jobs
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"strconv"
 	"time"
+
+	"github.com/jigsmiths/dredge/internal/match"
 )
 
 type WantSettings struct {
@@ -20,6 +23,35 @@ const (
 	wantIntervalKey     = "want_interval"
 	wantScheduledKey    = "want_scheduled"
 )
+
+// While the catalogue refuses downloads without a playback session, wanted
+// tracks skip its search and go to Soulseek. The gate lapses so a catalogue that
+// recovers is used again.
+const (
+	catalogueGatedKey = "catalogue_gated_until"
+	catalogueGateFor  = 30 * time.Minute
+)
+
+func (m *Manager) gateCatalogue(ctx context.Context) {
+	until := time.Now().Add(catalogueGateFor).UTC().Format(time.RFC3339)
+	if _, err := m.db.ExecContext(ctx, `INSERT INTO job_settings (key, value) VALUES (?, ?)
+		ON CONFLICT (key) DO UPDATE SET value = excluded.value`, catalogueGatedKey, until); err != nil {
+		slog.Error("recording that the catalogue needs a session", "err", err)
+	}
+}
+
+func (m *Manager) catalogueGated(ctx context.Context) bool {
+	var v string
+	if err := m.db.QueryRowContext(ctx, `SELECT value FROM job_settings WHERE key = ?`, catalogueGatedKey).Scan(&v); err != nil {
+		return false
+	}
+	until, err := time.Parse(time.RFC3339, v)
+	return err == nil && time.Now().Before(until)
+}
+
+type noSearch struct{}
+
+func (noSearch) Search(context.Context, string, int) ([]match.Candidate, error) { return nil, nil }
 
 func (m *Manager) WantSettings(ctx context.Context) (WantSettings, error) {
 	every, scheduled, err := m.wantSchedule(ctx)
