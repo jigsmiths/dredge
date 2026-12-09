@@ -164,6 +164,29 @@ func TestATrackThatArrivesDaysLaterStillJoinsThePlaylist(t *testing.T) {
 	}
 }
 
+func TestAWantedTrackIsLookedForOnlyWhileACurrentPlaylistWaitsForIt(t *testing.T) {
+	w := newWorld(t)
+	w.cat.stock(barracuda, heroes)
+	w.mayDiscover("alice-lb", barracuda, wedding)
+	w.addUser("alice")
+	w.check()
+	if err := w.jobs.AddWanted(context.Background(), uprising, "asked by hand"); err != nil {
+		t.Fatal(err)
+	}
+	w.forgetUnwanted()
+	if got := w.wanted(); !slices.Equal(got, []string{"Stop The Wedding", "Uprising"}) {
+		t.Fatalf("wanted = %v, want the track the current playlist waits for and the one asked by hand", got)
+	}
+
+	w.aWeekPasses()
+	w.mayDiscover("alice-lb", heroes)
+	w.check()
+	w.forgetUnwanted()
+	if got := w.wanted(); !slices.Equal(got, []string{"Uprising"}) {
+		t.Errorf("wanted = %v, want only the one asked by hand: the playlist that waited for the other was replaced", got)
+	}
+}
+
 func TestNextWeekReplacesTheSameNavidromePlaylist(t *testing.T) {
 	w := newWorld(t)
 	w.cat.stock(barracuda, uprising, jolene, heroes)

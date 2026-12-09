@@ -62,6 +62,8 @@ Tracks from a link that end `no_match` or `not_stocked` go on a wanted list, whi
 
 While the schedule is on, a recommendation playlist does not search the catalogue for a track that is already wanted and was looked for within the interval. The job lists it as `no_match` with the reason "already wanted". A link you paste always searches.
 
+A track only a recommendation playlist asked for leaves the wanted list once no user's current playlist still waits for it: when a new playlist replaces that one, or its user is removed or stops following the type. A track you asked for yourself stays.
+
 ## Soulseek
 
 With the three `DREDGE_SLSKD_` settings, dredge looks on Soulseek, through [slskd](https://github.com/slskd/slskd), for a wanted track the catalogue still lacks. Each search is a job of its own. dredge only searches for a track with a known length, and ListenBrainz does not know the length of every track.

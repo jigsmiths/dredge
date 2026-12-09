@@ -602,6 +602,13 @@ func (w *world) sync() {
 	}
 }
 
+func (w *world) forgetUnwanted() {
+	w.t.Helper()
+	if err := w.recs.ForgetUnwanted(context.Background()); err != nil {
+		w.t.Fatalf("forgetting unwanted tracks: %v", err)
+	}
+}
+
 func (w *world) expire(now time.Time) error {
 	w.t.Helper()
 	w.nd.scan()
