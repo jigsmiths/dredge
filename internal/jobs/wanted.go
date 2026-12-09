@@ -149,6 +149,25 @@ func (s *Store) DeleteWanted(ctx context.Context, id int64) error {
 	return nil
 }
 
+const noRecommendationJobInFlight = `NOT EXISTS
+	(SELECT 1 FROM jobs WHERE origin = 'recommendation' AND status IN ('queued','resolving','running'))`
+
+func (s *Store) ForgetWantedRecommendations(ctx context.Context, currentPlaylists []string) (int, error) {
+	args := make([]any, len(currentPlaylists))
+	for i, p := range currentPlaylists {
+		args[i] = p
+	}
+	res, err := s.db.ExecContext(ctx, `DELETE FROM wanted WHERE origin = 'recommendation'
+		AND `+noRecommendationJobInFlight+`
+		AND key NOT IN (SELECT key FROM playlist_tracks WHERE path = ''
+			AND playlist_url IN (`+strings.TrimSuffix(strings.Repeat("?,", len(currentPlaylists)), ",")+`))`, args...)
+	if err != nil {
+		return 0, err
+	}
+	n, err := res.RowsAffected()
+	return int(n), err
+}
+
 // CheckedWanted records a look that did not find the track.
 func (s *Store) CheckedWanted(ctx context.Context, id int64, reason string) error {
 	_, err := s.db.ExecContext(ctx, `UPDATE wanted SET checked_at = ?, reason = ? WHERE id = ?`, unix(time.Now()), reason, id)

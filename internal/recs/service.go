@@ -424,6 +424,26 @@ func (s *Service) Run(ctx context.Context) {
 	}
 }
 
+func (s *Service) ForgetUnwanted(ctx context.Context) error {
+	users, err := s.st.users(ctx)
+	if err != nil {
+		return err
+	}
+	currents, err := s.followedCurrents(ctx, users)
+	if err != nil {
+		return err
+	}
+	links := make([]string, len(currents))
+	for i, c := range currents {
+		links[i] = c.Playlist
+	}
+	n, err := s.opt.Jobs.ForgetWantedRecommendations(ctx, links)
+	if n > 0 {
+		slog.Info("wanted tracks no current recommendation playlist waits for are forgotten", "tracks", n)
+	}
+	return err
+}
+
 func (s *Service) round(ctx context.Context) {
 	if s.Ready() != "" {
 		return
@@ -436,6 +456,9 @@ func (s *Service) round(ctx context.Context) {
 	}
 	if err := s.Sync(ctx); err != nil && ctx.Err() == nil {
 		slog.Warn("syncing recommendation playlists", "err", err)
+	}
+	if err := s.ForgetUnwanted(ctx); err != nil && ctx.Err() == nil {
+		slog.Warn("forgetting wanted tracks of replaced recommendation playlists", "err", err)
 	}
 	if due && ctx.Err() == nil {
 		if err := s.Expire(ctx, time.Now()); err != nil && ctx.Err() == nil {
