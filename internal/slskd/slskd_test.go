@@ -6,12 +6,14 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -201,6 +203,40 @@ func TestASearchIsTriedAgainWhileSlskdIsBusy(t *testing.T) {
 	}
 	if len(f.queries) != 3 || waits == 0 {
 		t.Errorf("searches = %d with %d waits, want 3 with waits between", len(f.queries), waits)
+	}
+}
+
+type refusing struct {
+	left int
+	next http.RoundTripper
+}
+
+func (r *refusing) RoundTrip(req *http.Request) (*http.Response, error) {
+	if r.left > 0 {
+		r.left--
+		return nil, &net.OpError{Op: "dial", Net: "tcp", Err: syscall.ECONNREFUSED}
+	}
+	return r.next.RoundTrip(req)
+}
+
+func TestASearchWaitsForSlskdThatIsNotListeningYet(t *testing.T) {
+	f, c := newFake(t, map[string]string{"alice": "ok"}, []Response{response("alice", true)})
+	c.http.Transport = &refusing{left: 4, next: http.DefaultTransport}
+	sleep, waits := c.sleep, 0
+	c.sleep = func(ctx context.Context, d time.Duration) error { waits++; return sleep(ctx, d) }
+	if _, err := c.Fetch(context.Background(), wedding, nil); err != nil {
+		t.Fatalf("Fetch = %v, want it to wait for slskd", err)
+	}
+	if waits < 4 || len(f.queries) != 1 {
+		t.Errorf("%d waits and %d searches, want at least 4 waits then one search", waits, len(f.queries))
+	}
+}
+
+func TestASearchGivesUpWhenSlskdNeverComesUp(t *testing.T) {
+	_, c := newFake(t, map[string]string{"alice": "ok"}, []Response{response("alice", true)})
+	c.http.Transport = &refusing{left: 1 << 30, next: http.DefaultTransport}
+	if _, err := c.Fetch(context.Background(), wedding, nil); err == nil || !errors.Is(err, ErrUnavailable) {
+		t.Fatalf("Fetch = %v, want ErrUnavailable", err)
 	}
 }
 
