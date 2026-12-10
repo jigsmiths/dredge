@@ -28,13 +28,27 @@ type Soulseek interface {
 // a Soulseek job is named after the wanted entry it fetches
 const soulseekPrefix = "slskd:"
 
+const (
+	defaultSoulseekQueue = 10
+	soulseekQueuePoll    = time.Second
+)
+
 // queueSoulseek has a wanted track looked for on Soulseek. Only a track with a
 // known length is: the length is what tells a fitting file from a wrong one.
 func (m *Manager) queueSoulseek(ctx context.Context, w Wanted) {
 	if m.deps.Soulseek == nil || w.DurationMS <= 0 || len(w.Artists) == 0 {
 		return
 	}
-	_, created, err := m.Create(ctx, soulseekPrefix+strconv.FormatInt(w.ID, 10), w.Origin, &Seed{
+	url := soulseekPrefix + strconv.FormatInt(w.ID, 10)
+	active, err := m.hasActiveJob(ctx, url)
+	if err != nil {
+		slog.Error("looking for a Soulseek job", "title", w.Title, "err", err)
+		return
+	}
+	if !active && !m.waitForSoulseekPlace(ctx) {
+		return
+	}
+	_, created, err := m.Create(ctx, url, w.Origin, &Seed{
 		Kind: "track", Name: w.Artists[0] + " - " + w.Title + " (Soulseek)",
 		Tracks: []Track{{Title: w.Title, Artists: w.Artists, Album: w.Album, ISRC: w.ISRC, Status: TrackPending}},
 	})
@@ -45,6 +59,26 @@ func (m *Manager) queueSoulseek(ctx context.Context, w Wanted) {
 	if created {
 		slog.Info("soulseek job queued", "title", w.Title, "artist", w.Artists[0])
 		m.poke()
+	}
+}
+
+func (m *Manager) waitForSoulseekPlace(ctx context.Context) bool {
+	for {
+		n, err := m.queuedSoulseek(ctx)
+		if err != nil {
+			if ctx.Err() == nil {
+				slog.Error("counting queued Soulseek jobs", "err", err)
+			}
+			return ctx.Err() == nil
+		}
+		if n < m.deps.SoulseekQueue {
+			return true
+		}
+		select {
+		case <-ctx.Done():
+			return false
+		case <-time.After(soulseekQueuePoll):
+		}
 	}
 }
 

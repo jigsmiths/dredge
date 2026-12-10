@@ -12,6 +12,8 @@ const (
 	defaultWorkers   = 4
 	defaultJobs      = 2
 	defaultWantEvery = 24 * time.Hour
+
+	defaultSoulseekQueue = 10
 )
 
 type Config struct {
@@ -28,6 +30,8 @@ type Config struct {
 	SlskdURL    string // DREDGE_SLSKD_URL
 	SlskdAPIKey string // DREDGE_SLSKD_API_KEY
 	SlskdDir    string // DREDGE_SLSKD_DIR, slskd's downloads folder as dredge sees it
+
+	SoulseekQueue int // DREDGE_SOULSEEK_QUEUE, how many Soulseek jobs wait at once
 
 	NavidromeURL string
 	SecretKey    string
@@ -65,6 +69,7 @@ func Load() *Config {
 	c.SinglesDir = SinglesDir(c.SinglesDir)
 	c.Workers = positiveInt("WORKERS", c.Workers)
 	c.Jobs = positiveInt("JOBS", c.Jobs)
+	c.SoulseekQueue = positiveInt("DREDGE_SOULSEEK_QUEUE", defaultSoulseekQueue)
 	return c
 }
 

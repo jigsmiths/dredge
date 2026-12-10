@@ -52,6 +52,10 @@ type Deps struct {
 	Backoff  func(n int) time.Duration
 	Poll     time.Duration // how often to look for queued jobs; 5s if zero
 
+	// how many Soulseek jobs may wait at once, the wanted check holding the rest
+	// back; 10 if below one
+	SoulseekQueue int
+
 	// how long a wanted track waits between looks; zero looks only when asked
 	WantEvery time.Duration
 }
@@ -148,6 +152,9 @@ func (m *Manager) scan(ctx context.Context) error {
 }
 
 func NewManager(s *Store, d Deps) *Manager {
+	if d.SoulseekQueue < 1 {
+		d.SoulseekQueue = defaultSoulseekQueue
+	}
 	return &Manager{
 		Store: s, deps: d, running: map[int64]*running{},
 		wake: make(chan struct{}, 1), recheck: make(chan struct{}, 1),
