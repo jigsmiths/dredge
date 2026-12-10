@@ -105,7 +105,6 @@ func (m *Manager) soulseek(ctx context.Context, j Job) error {
 	}
 	started := time.Now()
 	slog.Info("soulseek job started", "job", j.ID, "title", w.Title, "artist", w.Artists[0])
-	// set records the track's status; a final one is also logged, at Warn when it failed
 	set := func(status TrackStatus, path string, bytes int64, reason string) {
 		if path != "" {
 			path = d.Layout.Rel(path)
@@ -126,6 +125,7 @@ func (m *Manager) soulseek(ctx context.Context, j Job) error {
 				level = slog.LevelWarn
 				args = append(args, "err", reason)
 			default:
+				level = slog.LevelWarn
 				args = append(args, "reason", reason)
 			}
 			slog.Log(context.Background(), level, "soulseek track finished", args...)
