@@ -329,6 +329,17 @@ func (s *Store) Claim(ctx context.Context) (*Job, error) {
 	return &j, err
 }
 
+func (s *Store) queuedSoulseek(ctx context.Context) (n int, err error) {
+	err = s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM jobs WHERE status = 'queued' AND url LIKE ?`,
+		soulseekPrefix+"%").Scan(&n)
+	return n, err
+}
+
+func (s *Store) hasActiveJob(ctx context.Context, url string) (found bool, err error) {
+	err = s.db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM jobs WHERE url = ? AND `+activeSQL+`)`, url).Scan(&found)
+	return found, err
+}
+
 func (s *Store) SetCollection(ctx context.Context, id int64, kind, name string) error {
 	_, err := s.db.ExecContext(ctx, `UPDATE jobs SET kind = ?, name = ? WHERE id = ?`, kind, name, id)
 	return err
