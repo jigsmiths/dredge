@@ -154,8 +154,8 @@ func TestAWantedTrackStaysWhenSoulseekHasNoFileThatFits(t *testing.T) {
 	r.start()
 	r.m.CheckWanted()
 
-	if j := r.onlyJob(); j.Status != Done || j.Counts[TrackNoMatch] != 1 {
-		t.Errorf("job = %+v, want done with the track not matched", j)
+	if j := r.onlyJob(); j.Status != Partial || j.Counts[TrackNoMatch] != 1 {
+		t.Errorf("job = %+v, want partial with the track not matched", j)
 	}
 	ws := r.waitWanted("checked", func(ws map[string]Wanted) bool {
 		return ws["Stop The Wedding!"].Reason == "no FLAC on Soulseek fits"
@@ -258,7 +258,7 @@ func TestEverySoulseekOutcomeIsLogged(t *testing.T) {
 			`level=INFO msg="soulseek track finished"`, `outcome=done`, `path="Singles/Ashe/Stop The Wedding!.flac"`, `bytes=`,
 		}},
 		{"nothing fits", &fakeSoulseek{err: slskd.ErrNoFile}, []string{
-			`level=INFO msg="soulseek track finished"`, `outcome=no_match`, `reason="no FLAC on Soulseek fits"`,
+			`level=WARN msg="soulseek track finished"`, `outcome=no_match`, `reason="no FLAC on Soulseek fits"`,
 		}},
 		{"wrong length", &fakeSoulseek{ms: 240000}, []string{
 			`level=WARN msg="soulseek track finished"`, `outcome=failed`, `err="the file is 4m0s long, wanted 3m18s"`,

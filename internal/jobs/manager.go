@@ -503,7 +503,6 @@ func (m *Manager) work(root context.Context, j Job) {
 	}
 }
 
-// finishedStatus is Partial when any track failed, otherwise Done.
 func (m *Manager) finishedStatus(ctx context.Context, id int64) Status {
 	j, err := m.Get(ctx, id)
 	if err != nil {
@@ -511,6 +510,9 @@ func (m *Manager) finishedStatus(ctx context.Context, id int64) Status {
 		return Done
 	}
 	if j.Counts[TrackFailed] > 0 {
+		return Partial
+	}
+	if strings.HasPrefix(j.URL, soulseekPrefix) && j.Counts[TrackDone]+j.Counts[TrackHave] == 0 {
 		return Partial
 	}
 	return Done
