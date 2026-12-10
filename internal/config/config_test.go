@@ -113,6 +113,15 @@ func TestJobsComeFromTheEnvironmentWithADefaultOfTwo(t *testing.T) {
 	}
 }
 
+func TestTheSoulseekQueueSizeComesFromTheEnvironmentWithADefaultOfTen(t *testing.T) {
+	for v, want := range map[string]int{"": 10, "25": 25, "0": 10, "-1": 10, "lots": 10} {
+		t.Setenv("DREDGE_SOULSEEK_QUEUE", v)
+		if c := Load(); c.SoulseekQueue != want {
+			t.Errorf("DREDGE_SOULSEEK_QUEUE=%q gave %d, want %d", v, c.SoulseekQueue, want)
+		}
+	}
+}
+
 func TestSoulseekNeedsAllThreeSettings(t *testing.T) {
 	for _, c := range []struct {
 		url, key, dir string

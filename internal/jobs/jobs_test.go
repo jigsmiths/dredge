@@ -167,7 +167,7 @@ func newRig(t *testing.T) *rig {
 	r.m = NewManager(NewStore(conn), Deps{
 		Spotify: r.spot, ListenBrainz: r.lb, Mixes: r.mixes, Search: r.search, Source: r.src, Library: library.NewIndex(conn),
 		Layout:  library.Layout{Root: root, SinglesDir: "Singles"},
-		Workers: 2, Jobs: 1, Attempts: 1, Poll: 20 * time.Millisecond,
+		Workers: 2, Jobs: 1, Attempts: 1, Poll: 20 * time.Millisecond, SoulseekQueue: testSoulseekQueue,
 	})
 	return r
 }

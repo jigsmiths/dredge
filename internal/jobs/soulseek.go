@@ -29,8 +29,8 @@ type Soulseek interface {
 const soulseekPrefix = "slskd:"
 
 const (
-	soulseekQueueTarget = 10
-	soulseekQueuePoll   = time.Second
+	defaultSoulseekQueue = 10
+	soulseekQueuePoll    = time.Second
 )
 
 // queueSoulseek has a wanted track looked for on Soulseek. Only a track with a
@@ -71,7 +71,7 @@ func (m *Manager) waitForSoulseekPlace(ctx context.Context) bool {
 			}
 			return ctx.Err() == nil
 		}
-		if n < soulseekQueueTarget {
+		if n < m.deps.SoulseekQueue {
 			return true
 		}
 		select {
