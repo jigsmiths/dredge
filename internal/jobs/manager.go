@@ -73,6 +73,40 @@ type Manager struct {
 
 	mu      sync.Mutex
 	running map[int64]*running
+
+	checkMu        sync.Mutex
+	checking       bool
+	checkingForced bool
+	forceAgain     bool
+}
+
+// startCheck runs a wanted check beside the job loop, one at a time. A forced
+// request that arrives during a check that was not forced runs once more after.
+func (m *Manager) startCheck(ctx context.Context, force bool, wg *sync.WaitGroup) {
+	m.checkMu.Lock()
+	if m.checking {
+		m.forceAgain = m.forceAgain || (force && !m.checkingForced)
+		m.checkMu.Unlock()
+		return
+	}
+	m.checking, m.checkingForced = true, force
+	m.checkMu.Unlock()
+
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		for {
+			m.checkWanted(ctx, force)
+			m.checkMu.Lock()
+			again := m.forceAgain && ctx.Err() == nil
+			m.forceAgain, m.checking = false, again
+			force, m.checkingForced = true, again
+			m.checkMu.Unlock()
+			if !again {
+				return
+			}
+		}
+	}()
 }
 
 type running struct {
@@ -283,14 +317,14 @@ func (m *Manager) Run(ctx context.Context) error {
 	}
 	tick := time.NewTicker(poll)
 	defer tick.Stop()
-	m.checkWanted(ctx, false)
+	var wg sync.WaitGroup
+	defer wg.Wait()
+	m.startCheck(ctx, false, &wg)
 	slots := make(chan struct{}, m.deps.Jobs)
 	freeSlotAndWake := func() {
 		<-slots
 		m.poke()
 	}
-	var wg sync.WaitGroup
-	defer wg.Wait()
 	for {
 	claim:
 		for ctx.Err() == nil {
@@ -319,9 +353,9 @@ func (m *Manager) Run(ctx context.Context) error {
 			return nil
 		case <-m.wake:
 		case <-tick.C:
-			m.checkWanted(ctx, false)
+			m.startCheck(ctx, false, &wg)
 		case <-m.recheck:
-			m.checkWanted(ctx, true)
+			m.startCheck(ctx, true, &wg)
 		}
 	}
 }
