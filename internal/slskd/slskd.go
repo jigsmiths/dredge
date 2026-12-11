@@ -96,7 +96,7 @@ func (c *Client) Fetch(ctx context.Context, t track.Track, progress func(done, t
 	choices := Pick(t, resps)
 	slog.Info("soulseek search finished", "query", q, "users", len(resps), "fitting", len(choices))
 	if len(choices) == 0 {
-		return "", ErrNoFile
+		return "", NoFile{Why(t, resps)}
 	}
 	var last error
 	for _, ch := range choices[:min(len(choices), tries)] {

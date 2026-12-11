@@ -1,6 +1,8 @@
 package slskd
 
 import (
+	"context"
+	"errors"
 	"testing"
 
 	"github.com/jigsmiths/dredge/internal/track"
@@ -73,5 +75,39 @@ func TestPickAsksTheReadiestUserFirst(t *testing.T) {
 		if order[i] != want[i] {
 			t.Fatalf("order = %q, want %q", order, want)
 		}
+	}
+}
+
+func TestWhyNothingFitsCountsWhatSoulseekHad(t *testing.T) {
+	mp3 := File{Filename: `Ashe\Stop The Wedding!.mp3`, Extension: "mp3", Length: n(198)}
+	cases := []struct {
+		name  string
+		resps []Response
+		want  string
+	}{
+		{"no answers", nil, "nothing found"},
+		{"only MP3", []Response{{Username: "a", Files: []File{mp3, mp3}}, {Username: "b", Files: []File{mp3}}}, "3 files from 2 users, none FLAC"},
+		{"one file", []Response{{Username: "a", Files: []File{mp3}}}, "1 file from 1 user, none FLAC"},
+		{"FLAC that miss", []Response{{Username: "a", Files: []File{
+			flac(`Ashe\Stop The Wedding!.flac`, 230),
+			flac(`Ashe\Stop The Wedding!.flac`, 240),
+			flac(`Ashe\Moral of the Story.flac`, 198),
+			flac(`Other\Stop The Wedding!.flac`, 198),
+			mp3,
+		}}}, "5 files from 1 user, 4 FLAC (2 wrong length, 1 other title, 1 other artist)"},
+	}
+	for _, c := range cases {
+		if got := Why(wedding, c.resps).String(); got != c.want {
+			t.Errorf("%s: %q, want %q", c.name, got, c.want)
+		}
+	}
+}
+
+func TestAMissedFetchSaysWhy(t *testing.T) {
+	_, c := newFake(t, nil, []Response{{Username: "u", Files: []File{flac(`Ashe\Moral of the Story.flac`, 201)}}})
+	_, err := c.Fetch(context.Background(), wedding, nil)
+	want := "no FLAC on Soulseek fits: 1 file from 1 user, 1 FLAC (1 other title)"
+	if !errors.Is(err, ErrNoFile) || err.Error() != want {
+		t.Errorf("Fetch = %v, want ErrNoFile saying %q", err, want)
 	}
 }

@@ -168,8 +168,13 @@ func (m *Manager) soulseek(ctx context.Context, j Job) error {
 		set(TrackPending, "", 0, "")
 		return ctx.Err()
 	case errors.Is(err, slskd.ErrNoFile):
-		set(TrackNoMatch, "", 0, "no FLAC on Soulseek fits")
-		keep("no FLAC on Soulseek fits")
+		reason := "no FLAC on Soulseek fits"
+		var nf slskd.NoFile
+		if errors.As(err, &nf) {
+			reason = nf.Error()
+		}
+		set(TrackNoMatch, "", 0, reason)
+		keep(reason)
 		return nil
 	case err != nil:
 		set(TrackFailed, "", 0, err.Error())
