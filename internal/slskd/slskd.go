@@ -41,6 +41,9 @@ const (
 	downTries     = 24
 )
 
+// an MP3 has many sharers, so move on sooner
+const startTimeoutLossy = 2 * time.Minute
+
 // ErrUnavailable means slskd could not be reached, even after waiting.
 var ErrUnavailable = errors.New("slskd not reachable")
 
@@ -58,6 +61,7 @@ type Client struct {
 	sleep                     func(context.Context, time.Duration) error
 	now                       func() time.Time
 	poll, start, stall, query time.Duration
+	startLossy                time.Duration
 }
 
 // New takes slskd's address, an API key and its downloads folder as seen from here.
@@ -68,6 +72,7 @@ func New(base, key, dir string, hc *http.Client) *Client {
 	return &Client{
 		base: strings.TrimRight(base, "/"), key: key, dir: dir, http: hc,
 		sleep: sleep, now: time.Now, poll: pollEvery, start: startTimeout, stall: stallTimeout, query: searchTimeout,
+		startLossy: startTimeoutLossy,
 	}
 }
 
@@ -237,6 +242,10 @@ func (c *Client) download(ctx context.Context, ch Choice, progress func(done, to
 
 	started, lastBytes, lastMove := false, int64(-1), c.now()
 	queuedAt := c.now()
+	startBy := c.start
+	if ch.lossy {
+		startBy = c.startLossy
+	}
 	for {
 		if strings.Contains(tr.State, "InProgress") || strings.Contains(tr.State, "Succeeded") {
 			started = true
@@ -257,7 +266,7 @@ func (c *Client) download(ctx context.Context, ch Choice, progress func(done, to
 		}
 		var why string
 		switch {
-		case !started && c.now().Sub(queuedAt) > c.start:
+		case !started && c.now().Sub(queuedAt) > startBy:
 			why = "it never started"
 		case started && c.now().Sub(lastMove) > c.stall:
 			why = "it stalled"
