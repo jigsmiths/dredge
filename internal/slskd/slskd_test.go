@@ -160,6 +160,30 @@ func TestFetchDownloadsTheFileAndSaysWhereItIs(t *testing.T) {
 	}
 }
 
+func TestAnMP3ThatNeverStartsIsGivenUpOnSoonerThanAFLAC(t *testing.T) {
+	users := map[string]string{"a": "stuck", "b": "stuck", "c": "stuck"}
+	var flacs, mp3s []Response
+	for u := range users {
+		flacs = append(flacs, response(u, true))
+		mp3s = append(mp3s, Response{Username: u, HasFreeUploadSlot: true, Files: []File{mp3(`Music\Ashe\01 Stop The Wedding!.mp3`, 198, 320, false)}})
+	}
+	took := func(resps []Response) time.Duration {
+		_, c := newFake(t, users, resps)
+		begun := c.now()
+		if _, err := c.Fetch(context.Background(), wedding, true, nil); err == nil || !strings.Contains(err.Error(), "never started") {
+			t.Fatalf("Fetch = %v, want it to give up", err)
+		}
+		return c.now().Sub(begun)
+	}
+
+	if got := took(mp3s); got < 3*startTimeoutLossy || got > startTimeout {
+		t.Errorf("three stuck MP3s took %s, want three lossy waits of %s and less than one FLAC wait", got, startTimeoutLossy)
+	}
+	if got := took(flacs); got < 3*startTimeout {
+		t.Errorf("three stuck FLACs took %s, want three full waits of %s", got, startTimeout)
+	}
+}
+
 func TestFetchTriesTheNextUserWhenOneFails(t *testing.T) {
 	f, c := newFake(t, map[string]string{"gone": "offline", "broken": "errors", "stuck": "stuck", "bob": "ok"}, []Response{
 		response("gone", true), response("broken", true), response("stuck", true), response("bob", false),
