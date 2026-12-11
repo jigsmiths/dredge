@@ -1,6 +1,7 @@
 package jobs
 
 import (
+	"bytes"
 	"context"
 	"encoding/binary"
 	"log/slog"
@@ -11,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/dhowden/tag"
 	"github.com/jigsmiths/dredge/internal/monochrome"
 	"github.com/jigsmiths/dredge/internal/slskd"
 	"github.com/jigsmiths/dredge/internal/track"
@@ -26,10 +28,18 @@ func flacOfLength(ms int) []byte {
 	return append(b, "AUDIO"...)
 }
 
-// fakeSoulseek "downloads" a FLAC of length ms into its own folder, as slskd does.
+// mp3OfLength is MPEG-1 Layer III frames, 417 bytes of 26.12ms each, adding up to about ms.
+func mp3OfLength(ms int) []byte {
+	frame := make([]byte, 417)
+	copy(frame, []byte{0xFF, 0xFB, 0x90, 0x00})
+	return bytes.Repeat(frame, ms*44100/1000/1152)
+}
+
+// fakeSoulseek "downloads" a FLAC, or an MP3 when mp3 is set, of length ms into its own folder, as slskd does.
 type fakeSoulseek struct {
 	t    *testing.T
 	ms   int
+	mp3  bool
 	err  error
 	mu   sync.Mutex
 	asks []track.Track
@@ -48,8 +58,11 @@ func (f *fakeSoulseek) Fetch(_ context.Context, t track.Track, progress func(don
 		f.t.Fatal(err)
 	}
 	f.dirs = append(f.dirs, dir)
-	path := filepath.Join(dir, "01 - ashe - stop the wedding.flac")
-	if err := os.WriteFile(path, flacOfLength(f.ms), 0o644); err != nil {
+	path, body := filepath.Join(dir, "01 - ashe - stop the wedding.flac"), flacOfLength(f.ms)
+	if f.mp3 {
+		path, body = filepath.Join(dir, "01 - ashe - stop the wedding.mp3"), mp3OfLength(f.ms)
+	}
+	if err := os.WriteFile(path, body, 0o644); err != nil {
 		f.t.Fatal(err)
 	}
 	progress(100, 100)
@@ -113,6 +126,52 @@ func TestAWantedTrackMissingFromTheCatalogueIsFetchedFromSoulseek(t *testing.T) 
 	}
 	if p, ok, _ := r.m.deps.Library.ByISRC(context.Background(), "USAT22604492"); !ok {
 		t.Errorf("not indexed: %q", p)
+	}
+}
+
+func TestAWantedTrackSoulseekOnlyHasAsAnMP3IsFiledAsAnMP3(t *testing.T) {
+	s := &fakeSoulseek{ms: 198400, mp3: true}
+	r := soulseekRig(t, s)
+	r.start()
+	r.m.CheckWanted()
+
+	j := r.onlyJob()
+	if j.Status != Done || j.Counts[TrackDone] != 1 {
+		t.Fatalf("job = %+v, want a done Soulseek job", j)
+	}
+	r.waitWanted("emptied", func(ws map[string]Wanted) bool { return len(ws) == 0 })
+
+	dst := filepath.Join(r.root, "Singles/Ashe/Stop The Wedding!.mp3")
+	f, err := os.Open(dst)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = f.Close() }()
+	m, err := tag.ReadFrom(f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if m.Title() != "Stop The Wedding!" || m.Album() != "Stop The Wedding!" || m.AlbumArtist() != "Ashe" || m.Raw()["TSRC"] != "USAT22604492" {
+		t.Errorf("tags = %q %q %q %v, want the wanted entry's", m.Title(), m.Album(), m.AlbumArtist(), m.Raw()["TSRC"])
+	}
+	if ts := r.tracks(j.ID); !strings.Contains(ts["Stop The Wedding!"].Reason, "MP3") {
+		t.Errorf("reason = %q, want it to say the file is an MP3", ts["Stop The Wedding!"].Reason)
+	}
+	if p, ok, _ := r.m.deps.Library.ByISRC(context.Background(), "USAT22604492"); !ok || !strings.HasSuffix(p, ".mp3") {
+		t.Errorf("indexed as %q %v, want the MP3", p, ok)
+	}
+}
+
+func TestAnMP3OfTheWrongLengthIsNotFiled(t *testing.T) {
+	r := soulseekRig(t, &fakeSoulseek{ms: 240000, mp3: true})
+	r.start()
+	r.m.CheckWanted()
+
+	if j := r.onlyJob(); j.Status != Partial || j.Counts[TrackFailed] != 1 {
+		t.Fatalf("job = %+v, want a failed track", j)
+	}
+	if _, err := os.Stat(filepath.Join(r.root, "Singles/Ashe/Stop The Wedding!.mp3")); !os.IsNotExist(err) {
+		t.Errorf("a file was filed anyway: %v", err)
 	}
 }
 

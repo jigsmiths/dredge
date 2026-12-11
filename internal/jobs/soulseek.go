@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"log/slog"
 	"os"
@@ -15,6 +16,7 @@ import (
 	"github.com/jigsmiths/dredge/internal/flacmeta"
 	"github.com/jigsmiths/dredge/internal/library"
 	"github.com/jigsmiths/dredge/internal/match"
+	"github.com/jigsmiths/dredge/internal/mp3meta"
 	"github.com/jigsmiths/dredge/internal/slskd"
 	"github.com/jigsmiths/dredge/internal/track"
 )
@@ -189,7 +191,11 @@ func (m *Manager) soulseek(ctx context.Context, j Job) error {
 		keep("Soulseek: " + err.Error())
 		return nil
 	}
-	set(TrackDone, dst, size, "from Soulseek")
+	if isMP3(dst) {
+		set(TrackDone, dst, size, "from Soulseek as an MP3")
+	} else {
+		set(TrackDone, dst, size, "from Soulseek")
+	}
 	done(dst, true)
 	return nil
 }
@@ -216,7 +222,16 @@ func (m *Manager) file(ctx context.Context, t track.Track, src string) (string, 
 		return "", 0, err
 	}
 	defer func() { _ = in.Close() }()
-	got, err := flacmeta.DurationMS(in)
+	lossy := isMP3(src)
+	durationMS, rewrite := flacmeta.DurationMS, func(in io.Reader, out io.Writer) error {
+		return flacmeta.Rewrite(in, out, flacmeta.Tags{Title: t.Title, Artists: t.Artists, Album: t.Album, AlbumArtist: t.Artists[0], ISRC: t.ISRC})
+	}
+	if lossy {
+		durationMS, rewrite = mp3meta.DurationMS, func(in io.Reader, out io.Writer) error {
+			return mp3meta.Rewrite(in, out, mp3meta.Tags{Title: t.Title, Artists: t.Artists, Album: t.Album, AlbumArtist: t.Artists[0], ISRC: t.ISRC})
+		}
+	}
+	got, err := durationMS(in)
 	if err != nil {
 		return "", 0, err
 	}
@@ -228,6 +243,9 @@ func (m *Manager) file(ctx context.Context, t track.Track, src string) (string, 
 	}
 
 	dst := m.deps.Layout.Path(library.Single, t)
+	if lossy {
+		dst = strings.TrimSuffix(dst, ".flac") + ".mp3"
+	}
 	if library.Exists(dst) {
 		return "", 0, fmt.Errorf("a file is already at %s", dst)
 	}
@@ -245,8 +263,7 @@ func (m *Manager) file(ctx context.Context, t track.Track, src string) (string, 
 			_ = os.Remove(tmp.Name())
 		}
 	}()
-	tags := flacmeta.Tags{Title: t.Title, Artists: t.Artists, Album: t.Album, AlbumArtist: t.Artists[0], ISRC: t.ISRC}
-	if err := flacmeta.Rewrite(in, tmp, tags); err != nil {
+	if err := rewrite(in, tmp); err != nil {
 		return "", 0, fmt.Errorf("tagging: %w", err)
 	}
 	if err := tmp.Chmod(0o644); err != nil {
@@ -272,5 +289,7 @@ func (m *Manager) file(ctx context.Context, t track.Track, src string) (string, 
 	}
 	return dst, size, nil
 }
+
+func isMP3(path string) bool { return strings.EqualFold(filepath.Ext(path), ".mp3") }
 
 func ms(n int) time.Duration { return (time.Duration(n) * time.Millisecond).Round(time.Second) }
