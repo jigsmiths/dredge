@@ -25,6 +25,7 @@ export type Track = {
   path?: string;
   bytes?: number;
   reason?: string;
+  found_later?: boolean;
   bytes_done?: number;
   bytes_total?: number;
 };

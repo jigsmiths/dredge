@@ -91,6 +91,7 @@
   };
 
   const by = (ts: Track[], ...st: string[]) => ts.filter((t) => st.includes(t.status));
+  const inList = (t: Track) => t.found_later || ["done", "have", "duplicate"].includes(t.status);
   const who = (t: Track) => t.artists.join(", ");
   const why: Record<string, string> = {
     no_match: "no match",
@@ -108,7 +109,11 @@
   <p class="muted">
     {job.kind} · <span class="chip {job.status}">{job.status}</span>
     {#if job.total}· {job.total} tracks{/if}
+    {#if job.kind === "playlist" && job.total}· {job.tracks.filter(inList).length} of {job.total} in the playlist{/if}
   </p>
+  {#if job.kind === "playlist" && job.url.startsWith("http")}
+    <p class="muted">Navidrome imports this playlist from its playlist file in the library, after its next scan.</p>
+  {/if}
   <p class="muted">
     queued {when(job.created_at)}
     {#if job.started_at}· started {when(job.started_at)}{/if}
@@ -133,8 +138,8 @@
 
   {@const now = by(job.tracks, "downloading")}
   {@const next = by(job.tracks, "pending")}
-  {@const bad = by(job.tracks, "failed", "not_stocked", "lossy_only", "no_match", "ambiguous")}
-  {@const ok = by(job.tracks, "done", "have", "duplicate")}
+  {@const bad = by(job.tracks, "failed", "not_stocked", "lossy_only", "no_match", "ambiguous").filter((t) => !t.found_later)}
+  {@const ok = job.tracks.filter(inList)}
 
   {#if job.status === "resolving"}
     <Loading label="Looking up the tracks and checking the library" />
@@ -193,7 +198,7 @@
         <span>{t.title}</span>
         <span class="muted">{who(t)}</span>
         <span class="muted">
-          {#if t.status === "done"}{t.bytes ? `downloaded, ${size(t.bytes)}` : "already in the library"}{:else}{t.status === "have" ? "already had" : "repeat"}{/if}
+          {#if t.found_later}found later{:else if t.status === "done"}{t.bytes ? `downloaded, ${size(t.bytes)}` : "already in the library"}{:else}{t.status === "have" ? "already had" : "repeat"}{/if}
         </span>
       </div>
     {/each}

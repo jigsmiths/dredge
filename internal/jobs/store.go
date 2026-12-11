@@ -74,6 +74,8 @@ type Track struct {
 	Bytes   int64       `json:"bytes,omitempty"`
 	Reason  string      `json:"reason,omitempty"`
 
+	FoundLater bool `json:"found_later,omitempty"`
+
 	// live while downloading; never stored
 	BytesDone  int64 `json:"bytes_done,omitempty"`
 	BytesTotal int64 `json:"bytes_total,omitempty"`
@@ -291,8 +293,13 @@ func (s *Store) List(ctx context.Context, status string) ([]Job, error) {
 }
 
 func (s *Store) Tracks(ctx context.Context, id int64) ([]Track, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT pos, title, artists, album, isrc, status, path, bytes, reason
-		FROM job_tracks WHERE job_id = ? ORDER BY pos`, id)
+	rows, err := s.db.QueryContext(ctx, `SELECT t.pos, t.title, t.artists, t.album, t.isrc, t.status, t.path, t.bytes, t.reason,
+			t.status IN (?, ?, ?, ?, ?) AND COALESCE(p.path, '') != ''
+		FROM job_tracks t
+		JOIN jobs j ON j.id = t.job_id
+		LEFT JOIN playlist_tracks p ON p.playlist_url = j.url AND p.pos = t.pos
+		WHERE t.job_id = ? ORDER BY t.pos`,
+		TrackNoMatch, TrackAmbiguous, TrackNotStocked, TrackLossyOnly, TrackFailed, id)
 	if err != nil {
 		return nil, err
 	}
@@ -301,7 +308,7 @@ func (s *Store) Tracks(ctx context.Context, id int64) ([]Track, error) {
 	for rows.Next() {
 		var t Track
 		var artists string
-		if err := rows.Scan(&t.Pos, &t.Title, &artists, &t.Album, &t.ISRC, &t.Status, &t.Path, &t.Bytes, &t.Reason); err != nil {
+		if err := rows.Scan(&t.Pos, &t.Title, &artists, &t.Album, &t.ISRC, &t.Status, &t.Path, &t.Bytes, &t.Reason, &t.FoundLater); err != nil {
 			return nil, err
 		}
 		t.Artists = []string{}
