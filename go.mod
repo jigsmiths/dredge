@@ -3,9 +3,11 @@ module github.com/jigsmiths/dredge
 go 1.27.2
 
 require (
+	github.com/bogem/id3v2/v2 v2.1.4
 	github.com/dhowden/tag v0.0.0-20240417053706-3d75831295e8
 	github.com/go-chi/chi/v5 v5.5.0
 	github.com/grafana/pyroscope-go v1.5.0
+	github.com/tcolgate/mp3 v0.0.0-20170426193717-e79c5a46d300
 	golang.org/x/text v0.44.0
 	modernc.org/sqlite v1.64.0
 )

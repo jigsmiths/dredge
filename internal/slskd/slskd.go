@@ -123,13 +123,16 @@ func queryFor(t track.Track) string {
 }
 
 type File struct {
-	Filename   string `json:"filename"`
-	Size       int64  `json:"size"`
-	Extension  string `json:"extension"`
-	Length     *int   `json:"length"` // seconds
-	BitDepth   *int   `json:"bitDepth"`
-	SampleRate *int   `json:"sampleRate"`
-	IsLocked   bool   `json:"isLocked"`
+	Filename  string `json:"filename"`
+	Size      int64  `json:"size"`
+	Extension string `json:"extension"`
+	Length    *int   `json:"length"`  // seconds
+	BitRate   *int   `json:"bitRate"` // kbps
+
+	IsVariableBitRate *bool `json:"isVariableBitRate"`
+	BitDepth          *int  `json:"bitDepth"`
+	SampleRate        *int  `json:"sampleRate"`
+	IsLocked          bool  `json:"isLocked"`
 }
 
 type Response struct {

@@ -15,35 +15,47 @@ import (
 type Choice struct {
 	Username string
 	File     File
+	lossy    bool
 	free     bool
 	queue    int64
 	speed    int64
 }
 
+const (
+	minConstantKbps = 320
+	minVariableKbps = 220
+)
+
 var trackNoRe = regexp.MustCompile(`^\s*(?:\d{1,2}[-.])?\d{1,3}(?:\s*[-.)_]\s*|\s+)`)
 
-// Pick keeps the FLAC files that are t: a length within the match tolerance,
-// the title as the file name and an artist somewhere in the path. Files that
-// do not report a length are left out, as the length is the one check a
-// file name cannot fake. The best placed to send it comes first.
+// Pick keeps the files that are t: a length within the match tolerance, the
+// title as the file name and an artist somewhere in the path. A file is FLAC,
+// or an MP3 at 320 kbps or V0. Files that do not report a length are left out,
+// as the length is the one check a file name cannot fake. Every FLAC comes
+// before any MP3, and the best placed to send it comes first within each.
 func Pick(t track.Track, resps []Response) []Choice {
 	title := track.NormTitle(t.Title)
 	artists := track.NormArtists(t.Artists)
 	var out []Choice
 	for _, r := range resps {
 		for _, f := range r.Files {
-			if f.IsLocked || !isFLAC(f) || !fits(f, t.DurationMS) {
+			if f.IsLocked || !acceptable(f, t.DurationMS) {
 				continue
 			}
 			p := strings.ReplaceAll(f.Filename, `\`, "/")
 			if !sameTitle(path.Base(p), title) || !hasArtist(p, artists) {
 				continue
 			}
-			out = append(out, Choice{Username: r.Username, File: f, free: r.HasFreeUploadSlot, queue: r.QueueLength, speed: r.UploadSpeed})
+			out = append(out, Choice{Username: r.Username, File: f, lossy: isMP3(f), free: r.HasFreeUploadSlot, queue: r.QueueLength, speed: r.UploadSpeed})
 		}
 	}
 	slices.SortStableFunc(out, func(a, b Choice) int {
 		switch {
+		case a.lossy != b.lossy:
+			if b.lossy {
+				return -1
+			}
+			return 1
 		case a.free != b.free:
 			if a.free {
 				return -1
@@ -60,6 +72,31 @@ func Pick(t track.Track, resps []Response) []Choice {
 func isFLAC(f File) bool {
 	return strings.EqualFold(strings.TrimPrefix(f.Extension, "."), "flac") ||
 		strings.EqualFold(path.Ext(strings.ReplaceAll(f.Filename, `\`, "/")), ".flac")
+}
+
+func acceptable(f File, wantMS int) bool {
+	switch {
+	case isFLAC(f):
+		return fits(f, wantMS)
+	case isMP3(f):
+		return fitsLength(f, wantMS) && fitsBitrate(f)
+	}
+	return false
+}
+
+func isMP3(f File) bool {
+	return strings.EqualFold(strings.TrimPrefix(f.Extension, "."), "mp3") ||
+		strings.EqualFold(path.Ext(strings.ReplaceAll(f.Filename, `\`, "/")), ".mp3")
+}
+
+func fitsBitrate(f File) bool {
+	if f.BitRate == nil {
+		return false
+	}
+	if f.IsVariableBitRate != nil && *f.IsVariableBitRate {
+		return *f.BitRate >= minVariableKbps
+	}
+	return *f.BitRate >= minConstantKbps
 }
 
 func fits(f File, wantMS int) bool {
@@ -84,6 +121,7 @@ func fitsQuality(f File) bool {
 type Tally struct {
 	Users, Files, FLAC                     int
 	Locked, Length, Quality, Title, Artist int
+	MP3, LowBitrate                        int
 }
 
 func Why(t track.Track, resps []Response) Tally {
@@ -93,6 +131,12 @@ func Why(t track.Track, resps []Response) Tally {
 	for _, r := range resps {
 		for _, f := range r.Files {
 			tally.Files++
+			if isMP3(f) {
+				tally.MP3++
+				if !fitsBitrate(f) {
+					tally.LowBitrate++
+				}
+			}
 			if !isFLAC(f) {
 				continue
 			}
@@ -119,10 +163,21 @@ func (t Tally) String() string {
 	if t.Files == 0 {
 		return "nothing found"
 	}
-	s := plural(t.Files, "file") + " from " + plural(t.Users, "user") + ", "
-	if t.FLAC == 0 {
-		return s + "none FLAC"
+	s := plural(t.Files, "file") + " from " + plural(t.Users, "user") + ", " + t.flacs()
+	if t.MP3 > 0 {
+		s += ", " + strconv.Itoa(t.MP3) + " MP3"
+		if t.LowBitrate > 0 {
+			s += " (" + strconv.Itoa(t.LowBitrate) + " low bitrate)"
+		}
 	}
+	return s
+}
+
+func (t Tally) flacs() string {
+	if t.FLAC == 0 {
+		return "none FLAC"
+	}
+	s := strconv.Itoa(t.FLAC) + " FLAC"
 	var why []string
 	for _, r := range []struct {
 		n    int
@@ -132,7 +187,6 @@ func (t Tally) String() string {
 			why = append(why, strconv.Itoa(r.n)+" "+r.what)
 		}
 	}
-	s += strconv.Itoa(t.FLAC) + " FLAC"
 	if len(why) > 0 {
 		s += " (" + strings.Join(why, ", ") + ")"
 	}
