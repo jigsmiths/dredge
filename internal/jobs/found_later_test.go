@@ -64,4 +64,19 @@ func TestAJobCountsTheTracksItMissedThatArrivedLater(t *testing.T) {
 	if got := foundLater(); got[j.ID] != 2 || got[single.ID] != 0 {
 		t.Errorf("found later = %v, want 2 for the playlist job and none for the single", got)
 	}
+
+	tracks, err := s.Tracks(ctx, j.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	later := map[string]bool{}
+	for _, tr := range tracks {
+		later[tr.Title] = tr.FoundLater
+	}
+	want := map[string]bool{"Had": false, "Came": true, "Never": false, "Came Too": true}
+	for title, w := range want {
+		if later[title] != w {
+			t.Errorf("track %q found later = %v, want %v", title, later[title], w)
+		}
+	}
 }
