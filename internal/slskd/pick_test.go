@@ -129,7 +129,7 @@ func TestWhyNothingFitsCountsWhatSoulseekHad(t *testing.T) {
 
 func TestAMissedFetchSaysWhy(t *testing.T) {
 	_, c := newFake(t, nil, []Response{{Username: "u", Files: []File{flac(`Ashe\Moral of the Story.flac`, 201)}}})
-	_, err := c.Fetch(context.Background(), wedding, nil)
+	_, err := c.Fetch(context.Background(), wedding, true, nil)
 	want := "no FLAC on Soulseek fits: 1 file from 1 user, 1 FLAC (1 other title)"
 	if !errors.Is(err, ErrNoFile) || err.Error() != want {
 		t.Errorf("Fetch = %v, want ErrNoFile saying %q", err, want)

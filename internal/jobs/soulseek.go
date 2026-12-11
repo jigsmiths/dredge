@@ -24,8 +24,10 @@ import (
 // Soulseek fetches a wanted track the catalogue lacks. The returned file sits
 // alone in its own folder, which is removed once the file is filed.
 type Soulseek interface {
-	Fetch(ctx context.Context, t track.Track, progress func(done, total int64)) (string, error)
+	Fetch(ctx context.Context, t track.Track, lossyOK bool, progress func(done, total int64)) (string, error)
 }
+
+const holdingAnMP3 = "have an MP3, looking for a FLAC"
 
 // a Soulseek job is named after the wanted entry it fetches
 const soulseekPrefix = "slskd:"
@@ -136,17 +138,31 @@ func (m *Manager) soulseek(ctx context.Context, j Job) error {
 			slog.Error("recording a track", "job", j.ID, "err", err)
 		}
 	}
+	holding := w.LossyPath != ""
 	keep := func(reason string) {
+		if holding {
+			reason = holdingAnMP3 + ": " + reason
+		}
 		if err := m.CheckedWanted(context.WithoutCancel(ctx), w.ID, reason); err != nil {
 			slog.Error("updating a wanted track", "title", w.Title, "err", err)
 		}
 	}
 	done := func(path string, fresh bool) {
+		rel := d.Layout.Rel(path)
 		origin := latestOrigin(w.Origin, func() (Origin, error) {
 			now, err := m.GetWanted(context.WithoutCancel(ctx), w.ID)
 			return now.Origin, err
 		})
-		m.placed(ctx, w.key, d.Layout.Rel(path), origin, fresh)
+		m.placed(ctx, w.key, rel, origin, fresh)
+		if isMP3(path) && fresh {
+			if err := m.HoldLossy(context.WithoutCancel(ctx), w.ID, rel, holdingAnMP3); err != nil {
+				slog.Error("keeping a wanted track for a FLAC", "title", w.Title, "err", err)
+			}
+			return
+		}
+		if holding {
+			m.replaceLossy(ctx, w.LossyPath, rel)
+		}
 		if err := m.DeleteWanted(context.WithoutCancel(ctx), w.ID); err != nil {
 			slog.Error("removing a wanted track", "title", w.Title, "err", err)
 		}
@@ -155,14 +171,14 @@ func (m *Manager) soulseek(ctx context.Context, j Job) error {
 	t := w.Track()
 	if p, ok, err := m.had(ctx, t); err != nil {
 		return err
-	} else if ok {
+	} else if ok && (!holding || !isMP3(p)) {
 		set(TrackHave, p, 0, "")
 		done(p, false)
 		return nil
 	}
 
 	set(TrackDownloading, "", 0, "")
-	src, err := d.Soulseek.Fetch(ctx, t, func(got, total int64) {
+	src, err := d.Soulseek.Fetch(ctx, t, !holding, func(got, total int64) {
 		m.setLive(j.ID, 0, progress{got, total})
 	})
 	switch {
@@ -288,6 +304,31 @@ func (m *Manager) file(ctx context.Context, t track.Track, src string) (string, 
 		return "", 0, fmt.Errorf("filed at %s but not indexed: %w", dst, err)
 	}
 	return dst, size, nil
+}
+
+func (m *Manager) replaceLossy(ctx context.Context, oldRel, newRel string) {
+	ctx = context.WithoutCancel(ctx)
+	playlists, err := m.ReplacePath(ctx, oldRel, newRel)
+	if err != nil {
+		slog.Error("pointing playlists at the FLAC", "from", oldRel, "to", newRel, "err", err)
+	}
+	for _, playlist := range playlists {
+		if !writesM3U(playlist) {
+			continue
+		}
+		if err := m.rewriteM3U(ctx, playlist); err != nil {
+			slog.Error("pointing a playlist file at the FLAC", "playlist", playlist, "err", err)
+		}
+	}
+	old := filepath.Join(m.deps.Layout.Root, filepath.FromSlash(oldRel))
+	if !library.Exists(old) {
+		return
+	}
+	if _, err := m.deps.Layout.Trash(old); err != nil {
+		slog.Error("moving the MP3 to the trash", "path", oldRel, "err", err)
+		return
+	}
+	slog.Info("a FLAC replaced an MP3", "mp3", oldRel, "flac", newRel)
 }
 
 func isMP3(path string) bool { return strings.EqualFold(filepath.Ext(path), ".mp3") }

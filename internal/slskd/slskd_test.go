@@ -139,7 +139,7 @@ func response(user string, free bool) Response {
 func TestFetchDownloadsTheFileAndSaysWhereItIs(t *testing.T) {
 	f, c := newFake(t, map[string]string{"alice": "ok"}, []Response{response("alice", true)})
 	var seen [][2]int64
-	got, err := c.Fetch(context.Background(), wedding, func(done, total int64) { seen = append(seen, [2]int64{done, total}) })
+	got, err := c.Fetch(context.Background(), wedding, true, func(done, total int64) { seen = append(seen, [2]int64{done, total}) })
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -165,7 +165,7 @@ func TestFetchTriesTheNextUserWhenOneFails(t *testing.T) {
 		response("gone", true), response("broken", true), response("stuck", true), response("bob", false),
 	})
 	// only three are tried, so bob, last in line, is never reached
-	if _, err := c.Fetch(context.Background(), wedding, nil); err == nil || !strings.Contains(err.Error(), "never started") {
+	if _, err := c.Fetch(context.Background(), wedding, true, nil); err == nil || !strings.Contains(err.Error(), "never started") {
 		t.Fatalf("Fetch = %v, want the last failure", err)
 	}
 	if len(f.removed) != 2 {
@@ -173,7 +173,7 @@ func TestFetchTriesTheNextUserWhenOneFails(t *testing.T) {
 	}
 
 	f, c = newFake(t, map[string]string{"broken": "errors", "bob": "ok"}, []Response{response("broken", true), response("bob", false)})
-	if got, err := c.Fetch(context.Background(), wedding, nil); err != nil || got == "" {
+	if got, err := c.Fetch(context.Background(), wedding, true, nil); err != nil || got == "" {
 		t.Fatalf("Fetch = %q %v, want bob's file", got, err)
 	}
 	if f.polls["t-bob"] == 0 {
@@ -181,14 +181,29 @@ func TestFetchTriesTheNextUserWhenOneFails(t *testing.T) {
 	}
 }
 
+func TestFetchTakesAnMP3OnlyWhenToldTo(t *testing.T) {
+	onlyMP3 := []Response{{Username: "alice", HasFreeUploadSlot: true, Files: []File{mp3(`Music\Ashe\01 Stop The Wedding!.mp3`, 198, 320, false)}}}
+
+	_, c := newFake(t, map[string]string{"alice": "ok"}, onlyMP3)
+	if _, err := c.Fetch(context.Background(), wedding, false, nil); !errors.Is(err, ErrNoFile) {
+		t.Errorf("Fetch for a FLAC = %v, want ErrNoFile", err)
+	}
+
+	_, c = newFake(t, map[string]string{"alice": "ok"}, onlyMP3)
+	got, err := c.Fetch(context.Background(), wedding, true, nil)
+	if err != nil || filepath.Ext(got) != ".mp3" {
+		t.Errorf("Fetch allowing an MP3 = %q %v, want the MP3", got, err)
+	}
+}
+
 func TestFetchFindsNothingThatFits(t *testing.T) {
 	_, c := newFake(t, nil, []Response{{Username: "u", Files: []File{flac(`Ashe\Moral of the Story.flac`, 201)}}})
-	if _, err := c.Fetch(context.Background(), wedding, nil); !errors.Is(err, ErrNoFile) {
+	if _, err := c.Fetch(context.Background(), wedding, true, nil); !errors.Is(err, ErrNoFile) {
 		t.Errorf("Fetch = %v, want ErrNoFile", err)
 	}
 	noLength := wedding
 	noLength.DurationMS = 0
-	if _, err := c.Fetch(context.Background(), noLength, nil); !errors.Is(err, ErrNoFile) {
+	if _, err := c.Fetch(context.Background(), noLength, true, nil); !errors.Is(err, ErrNoFile) {
 		t.Errorf("Fetch without a length = %v, want ErrNoFile without searching", err)
 	}
 }
@@ -198,7 +213,7 @@ func TestASearchIsTriedAgainWhileSlskdIsBusy(t *testing.T) {
 	f.refusals = 2
 	sleep, waits := c.sleep, 0
 	c.sleep = func(ctx context.Context, d time.Duration) error { waits++; return sleep(ctx, d) }
-	if _, err := c.Fetch(context.Background(), wedding, nil); err != nil {
+	if _, err := c.Fetch(context.Background(), wedding, true, nil); err != nil {
 		t.Fatal(err)
 	}
 	if len(f.queries) != 3 || waits == 0 {
@@ -224,7 +239,7 @@ func TestASearchWaitsForSlskdThatIsNotListeningYet(t *testing.T) {
 	c.http.Transport = &refusing{left: 4, next: http.DefaultTransport}
 	sleep, waits := c.sleep, 0
 	c.sleep = func(ctx context.Context, d time.Duration) error { waits++; return sleep(ctx, d) }
-	if _, err := c.Fetch(context.Background(), wedding, nil); err != nil {
+	if _, err := c.Fetch(context.Background(), wedding, true, nil); err != nil {
 		t.Fatalf("Fetch = %v, want it to wait for slskd", err)
 	}
 	if waits < 4 || len(f.queries) != 1 {
@@ -235,7 +250,7 @@ func TestASearchWaitsForSlskdThatIsNotListeningYet(t *testing.T) {
 func TestASearchGivesUpWhenSlskdNeverComesUp(t *testing.T) {
 	_, c := newFake(t, map[string]string{"alice": "ok"}, []Response{response("alice", true)})
 	c.http.Transport = &refusing{left: 1 << 30, next: http.DefaultTransport}
-	if _, err := c.Fetch(context.Background(), wedding, nil); err == nil || !errors.Is(err, ErrUnavailable) {
+	if _, err := c.Fetch(context.Background(), wedding, true, nil); err == nil || !errors.Is(err, ErrUnavailable) {
 		t.Fatalf("Fetch = %v, want ErrUnavailable", err)
 	}
 }
@@ -243,7 +258,7 @@ func TestASearchGivesUpWhenSlskdNeverComesUp(t *testing.T) {
 func TestASearchGivesUpWhenSlskdStaysBusy(t *testing.T) {
 	f, c := newFake(t, map[string]string{"alice": "ok"}, []Response{response("alice", true)})
 	f.refusals = 100
-	if _, err := c.Fetch(context.Background(), wedding, nil); err == nil || !strings.Contains(err.Error(), "HTTP 429") {
+	if _, err := c.Fetch(context.Background(), wedding, true, nil); err == nil || !strings.Contains(err.Error(), "HTTP 429") {
 		t.Fatalf("Fetch = %v, want slskd's refusal", err)
 	}
 	if len(f.queries) >= 100 {
@@ -258,7 +273,7 @@ func TestFetchLogsTheSearchAndTheDownload(t *testing.T) {
 	t.Cleanup(func() { slog.SetDefault(prev) })
 
 	_, c := newFake(t, map[string]string{"alice": "ok"}, []Response{response("alice", true), {Username: "bob"}})
-	if _, err := c.Fetch(context.Background(), wedding, nil); err != nil {
+	if _, err := c.Fetch(context.Background(), wedding, true, nil); err != nil {
 		t.Fatal(err)
 	}
 	for _, w := range []string{

@@ -44,14 +44,20 @@ type fakeSoulseek struct {
 	mu   sync.Mutex
 	asks []track.Track
 	dirs []string
+
+	lossyOK []bool
 }
 
-func (f *fakeSoulseek) Fetch(_ context.Context, t track.Track, progress func(done, total int64)) (string, error) {
+func (f *fakeSoulseek) Fetch(_ context.Context, t track.Track, lossyOK bool, progress func(done, total int64)) (string, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.asks = append(f.asks, t)
+	f.lossyOK = append(f.lossyOK, lossyOK)
 	if f.err != nil {
 		return "", f.err
+	}
+	if f.mp3 && !lossyOK {
+		return "", slskd.NoFile{Tally: slskd.Tally{Users: 1, Files: 1, MP3: 1}}
 	}
 	dir := filepath.Join(f.t.TempDir(), "dredge", "batch")
 	if err := os.MkdirAll(dir, 0o755); err != nil {
@@ -139,7 +145,17 @@ func TestAWantedTrackSoulseekOnlyHasAsAnMP3IsFiledAsAnMP3(t *testing.T) {
 	if j.Status != Done || j.Counts[TrackDone] != 1 {
 		t.Fatalf("job = %+v, want a done Soulseek job", j)
 	}
-	r.waitWanted("emptied", func(ws map[string]Wanted) bool { return len(ws) == 0 })
+	ws := r.waitWanted("holding the MP3", func(ws map[string]Wanted) bool {
+		for _, w := range ws {
+			return w.LossyPath != ""
+		}
+		return false
+	})
+	for _, w := range ws {
+		if w.LossyPath != "Singles/Ashe/Stop The Wedding!.mp3" || !strings.Contains(w.Reason, "looking for a FLAC") {
+			t.Errorf("wanted = %+v, want it kept for a FLAC with the MP3's path", w)
+		}
+	}
 
 	dst := filepath.Join(r.root, "Singles/Ashe/Stop The Wedding!.mp3")
 	f, err := os.Open(dst)

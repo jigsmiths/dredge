@@ -430,6 +430,13 @@ func (m *Manager) checkWanted(ctx context.Context, force bool) {
 // that is interrupted keeps what it had done. It reports whether the track was
 // queued from the catalogue.
 func (m *Manager) settleWanted(ctx context.Context, w Wanted, it resolve.Item) (queued bool) {
+	if w.LossyPath != "" {
+		m.queueSoulseek(ctx, w)
+		if err := m.CheckedWanted(ctx, w.ID, w.Reason); err != nil {
+			slog.Error("updating a wanted track", "title", w.Title, "err", err)
+		}
+		return false
+	}
 	var err error
 	switch it.Status {
 	case resolve.Need:

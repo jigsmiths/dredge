@@ -386,7 +386,7 @@ type soulseekFake struct {
 	shared map[string]bool
 }
 
-func (f *soulseekFake) Fetch(_ context.Context, t track.Track, progress func(done, total int64)) (string, error) {
+func (f *soulseekFake) Fetch(_ context.Context, t track.Track, _ bool, progress func(done, total int64)) (string, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if !f.shared[t.Title] {
