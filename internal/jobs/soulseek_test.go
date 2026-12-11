@@ -260,6 +260,9 @@ func TestEverySoulseekOutcomeIsLogged(t *testing.T) {
 		{"nothing fits", &fakeSoulseek{err: slskd.ErrNoFile}, []string{
 			`level=WARN msg="soulseek track finished"`, `outcome=no_match`, `reason="no FLAC on Soulseek fits"`,
 		}},
+		{"nothing fits and why", &fakeSoulseek{err: slskd.NoFile{Tally: slskd.Tally{Users: 3, Files: 4}}}, []string{
+			`level=WARN msg="soulseek track finished"`, `outcome=no_match`, `reason="no FLAC on Soulseek fits: 4 files from 3 users, none FLAC"`,
+		}},
 		{"wrong length", &fakeSoulseek{ms: 240000}, []string{
 			`level=WARN msg="soulseek track finished"`, `outcome=failed`, `err="the file is 4m0s long, wanted 3m18s"`,
 		}},
