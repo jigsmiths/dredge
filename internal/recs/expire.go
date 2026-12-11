@@ -18,8 +18,7 @@ import (
 )
 
 const (
-	// TrashDir is hidden, so neither Navidrome nor dredge's own scan indexes it.
-	TrashDir  = ".dredge-trash"
+	TrashDir  = library.TrashDir
 	trashDays = 7
 )
 

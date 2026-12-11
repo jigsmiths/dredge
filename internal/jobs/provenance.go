@@ -74,6 +74,38 @@ func (s *Store) Keep(ctx context.Context, path string) error {
 	return err
 }
 
+func (s *Store) ReplacePath(ctx context.Context, from, to string) (playlists []string, err error) {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = tx.Rollback() }()
+	rows, err := tx.QueryContext(ctx, `UPDATE playlist_tracks SET path = ? WHERE path = ? RETURNING playlist_url`, to, from)
+	if err != nil {
+		return nil, err
+	}
+	for rows.Next() {
+		var p string
+		if err := rows.Scan(&p); err != nil {
+			_ = rows.Close()
+			return nil, err
+		}
+		if !slices.Contains(playlists, p) {
+			playlists = append(playlists, p)
+		}
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE OR REPLACE provisional SET path = ? WHERE path = ?`, to, from); err != nil {
+		return nil, err
+	}
+	return playlists, tx.Commit()
+}
+
 func (s *Store) ListProvisional(ctx context.Context) ([]Provisional, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT path, size, added_at, kept_at, in_no_playlist_since FROM provisional ORDER BY path`)
 	if err != nil {

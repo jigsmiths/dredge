@@ -17,6 +17,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -81,10 +82,7 @@ func sleep(ctx context.Context, d time.Duration) error {
 	}
 }
 
-// Fetch downloads the best FLAC of t that Soulseek has and returns its path.
-// The file sits alone in its own folder, which the caller removes when done.
-// progress, if set, sees the bytes as they arrive.
-func (c *Client) Fetch(ctx context.Context, t track.Track, progress func(done, total int64)) (string, error) {
+func (c *Client) Fetch(ctx context.Context, t track.Track, lossyOK bool, progress func(done, total int64)) (string, error) {
 	if len(t.Artists) == 0 || t.DurationMS <= 0 {
 		return "", ErrNoFile
 	}
@@ -94,6 +92,9 @@ func (c *Client) Fetch(ctx context.Context, t track.Track, progress func(done, t
 		return "", err
 	}
 	choices := Pick(t, resps)
+	if !lossyOK {
+		choices = slices.DeleteFunc(choices, func(ch Choice) bool { return ch.lossy })
+	}
 	slog.Info("soulseek search finished", "query", q, "users", len(resps), "fitting", len(choices))
 	if len(choices) == 0 {
 		return "", NoFile{Why(t, resps)}

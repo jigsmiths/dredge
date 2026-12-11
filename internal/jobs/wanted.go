@@ -24,6 +24,7 @@ type Wanted struct {
 	Reason           string     `json:"reason,omitempty"`
 	Origin           Origin     `json:"origin,omitempty"`
 	LossyInCatalogue bool       `json:"lossy_in_catalogue,omitempty"`
+	LossyPath        string     `json:"lossy_path,omitempty"`
 	AddedAt          time.Time  `json:"added_at"`
 	CheckedAt        *time.Time `json:"checked_at,omitempty"`
 
@@ -113,7 +114,7 @@ func (s *Store) addWanted(ctx context.Context, t track.Track, reason string, ori
 
 // ListWanted returns the wanted tracks, newest first.
 func (s *Store) ListWanted(ctx context.Context) ([]Wanted, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT id, key, title, artists, album, duration_ms, isrc, source_id, reason, origin, lossy_in_catalogue, added_at, checked_at
+	rows, err := s.db.QueryContext(ctx, `SELECT id, key, title, artists, album, duration_ms, isrc, source_id, reason, origin, lossy_in_catalogue, lossy_path, added_at, checked_at
 		FROM wanted ORDER BY id DESC`)
 	if err != nil {
 		return nil, err
@@ -125,7 +126,7 @@ func (s *Store) ListWanted(ctx context.Context) ([]Wanted, error) {
 		var artists string
 		var added int64
 		var checked sql.NullInt64
-		if err := rows.Scan(&w.ID, &w.key, &w.Title, &artists, &w.Album, &w.DurationMS, &w.ISRC, &w.SourceID, &w.Reason, &w.Origin, &w.LossyInCatalogue, &added, &checked); err != nil {
+		if err := rows.Scan(&w.ID, &w.key, &w.Title, &artists, &w.Album, &w.DurationMS, &w.ISRC, &w.SourceID, &w.Reason, &w.Origin, &w.LossyInCatalogue, &w.LossyPath, &added, &checked); err != nil {
 			return nil, err
 		}
 		w.Artists = []string{}
@@ -171,6 +172,11 @@ func (s *Store) ForgetWantedRecommendations(ctx context.Context, currentPlaylist
 // CheckedWanted records a look that did not find the track.
 func (s *Store) CheckedWanted(ctx context.Context, id int64, reason string) error {
 	_, err := s.db.ExecContext(ctx, `UPDATE wanted SET checked_at = ?, reason = ? WHERE id = ?`, unix(time.Now()), reason, id)
+	return err
+}
+
+func (s *Store) HoldLossy(ctx context.Context, id int64, path, reason string) error {
+	_, err := s.db.ExecContext(ctx, `UPDATE wanted SET lossy_path = ?, checked_at = ?, reason = ? WHERE id = ?`, path, unix(time.Now()), reason, id)
 	return err
 }
 
