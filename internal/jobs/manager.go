@@ -702,9 +702,12 @@ func (m *Manager) addWanted(ctx context.Context, items []resolve.Item, results [
 			slog.Error("recording a wanted track", "title", t.Title, "err", err)
 			continue
 		}
-		if results[i].Outcome == download.SessionRequired {
+		switch {
+		case results[i].Outcome == download.SessionRequired:
 			toSoulseek[wantedKey(t)] = true
 			m.gateCatalogue(ctx)
+		case it.Status == resolve.NoMatch:
+			toSoulseek[wantedKey(t)] = true
 		}
 	}
 	if len(toSoulseek) == 0 {
