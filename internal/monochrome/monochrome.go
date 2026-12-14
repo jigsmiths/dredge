@@ -27,6 +27,7 @@ import (
 
 const (
 	defaultWeb                = "https://monochrome.st"
+	defaultAPI                = "https://apiv2.monochrome.st"
 	discoveryTTL              = 6 * time.Hour
 	maxAttempts               = 3
 	maxResumesWithoutProgress = 5
@@ -61,6 +62,7 @@ type Track struct {
 type Client struct {
 	web      string
 	override string
+	fallback string
 	http     *http.Client
 	now      func() time.Time
 	sleep    func(context.Context, time.Duration) error
@@ -82,7 +84,7 @@ func New(web, apiOverride string, hc *http.Client) *Client {
 		hc = &http.Client{}
 	}
 	return &Client{
-		web: web, override: strings.TrimRight(apiOverride, "/"), http: hc,
+		web: web, override: strings.TrimRight(apiOverride, "/"), fallback: defaultAPI, http: hc,
 		now: time.Now, sleep: sleep, stall: stallTimeout, timeout: requestTimeout,
 	}
 }
@@ -101,11 +103,14 @@ func sleep(ctx context.Context, d time.Duration) error {
 var (
 	metaRefreshRe = regexp.MustCompile(`(?i)<meta[^>]+http-equiv=["']?refresh["']?[^>]+content=["'][^"']*?url=([^"'\s>]+)`)
 	bundleRe      = regexp.MustCompile(`<script[^>]+src=["']([^"']*assets/index-[^"']+\.js)`)
+	preloadRe     = regexp.MustCompile(`<link[^>]+rel=["']?modulepreload["']?[^>]+href=["']([^"']*assets/[^"']+\.js)`)
 	clientDefault = regexp.MustCompile(`constructor\(([\w$]+)=([\w$]+)(?:,[\w$]+=[\w$]+)*\)\{this\.baseUrl=`)
+	catalogBase   = regexp.MustCompile("[\\w$]+=`\\$\\{([\\w$]+)\\}/catalog`")
 )
 
 // apiBase is where the tracks API lives now. If rediscovery fails, the last
-// known address is kept: a broken web client is likelier than a move.
+// known address is kept, or else the built-in one: a broken web client is
+// likelier than a move.
 func (c *Client) apiBase(ctx context.Context) (string, error) {
 	if c.override != "" {
 		return c.override, nil
@@ -117,11 +122,12 @@ func (c *Client) apiBase(ctx context.Context) (string, error) {
 	}
 	base, err := c.discover(ctx)
 	if err != nil {
-		if c.api != "" {
-			c.checked = c.now()
-			return c.api, nil
+		if c.api == "" {
+			slog.Warn("monochrome: using the built-in API address", "api", c.fallback, "err", err)
+			c.api = c.fallback
 		}
-		return "", err
+		c.checked = c.now()
+		return c.api, nil
 	}
 	c.api, c.checked = base, c.now()
 	return base, nil
@@ -152,24 +158,44 @@ func (c *Client) discover(ctx context.Context) (string, error) {
 	if m == nil {
 		return "", errors.New("monochrome: client bundle not found on the web page")
 	}
-	bundleURL, err := resolve(pageURL, m[1])
-	if err != nil {
-		return "", err
+	scripts := []string{m[1]}
+	for _, p := range preloadRe.FindAllStringSubmatch(page, -1) {
+		scripts = append(scripts, p[1])
 	}
-	js, err := c.fetchText(ctx, bundleURL)
-	if err != nil {
-		return "", fmt.Errorf("monochrome: client bundle: %w", err)
+	var errs []error
+	for _, s := range scripts {
+		u, err := resolve(pageURL, s)
+		if err != nil {
+			return "", err
+		}
+		js, err := c.fetchText(ctx, u)
+		if err != nil {
+			errs = append(errs, fmt.Errorf("monochrome: client bundle: %w", err))
+			continue
+		}
+		if api, ok := apiIn(js); ok {
+			return api, nil
+		}
 	}
-	// minified names change every build: find the variable, then its value
-	d := clientDefault.FindStringSubmatch(js)
-	if d == nil {
-		return "", errors.New("monochrome: tracks API address not found in the client bundle")
+	return "", errors.Join(append(errs, errors.New("monochrome: tracks API address not found in the client bundle"))...)
+}
+
+// apiIn finds the tracks API address in a script. Minified names change every
+// build: find the variable, then its value.
+func apiIn(js string) (string, bool) {
+	var name string
+	if d := clientDefault.FindStringSubmatch(js); d != nil {
+		name = d[2]
+	} else if d := catalogBase.FindStringSubmatch(js); d != nil {
+		name = d[1]
+	} else {
+		return "", false
 	}
-	v := regexp.MustCompile(`(?:^|[^\w$])` + regexp.QuoteMeta(d[2]) + `="(https?://[^"\\]+)"`).FindStringSubmatch(js)
+	v := regexp.MustCompile("(?:^|[^\\w$])" + regexp.QuoteMeta(name) + "=[\"`](https?://[^\"`\\\\]+)[\"`]").FindStringSubmatch(js)
 	if v == nil {
-		return "", errors.New("monochrome: tracks API address not found in the client bundle")
+		return "", false
 	}
-	return strings.TrimRight(v[1], "/"), nil
+	return strings.TrimRight(v[1], "/"), true
 }
 
 func resolve(base, ref string) (string, error) {
