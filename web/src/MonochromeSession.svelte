@@ -33,12 +33,15 @@
   });
 
   const noSessionYet = "No Monochrome session here yet. Play a track on monochrome.st, then try again.";
+  const sendOrCopy = "Monochrome session. OK sends it to dredge; copy it from here if you need it.";
   const bookmarklet = $derived(
     "javascript:(()=>{try{" +
       'const s=localStorage.getItem("playback-session");' +
       `if(!s){alert(${JSON.stringify(noSessionYet)});return}` +
+      "const v=JSON.parse(s).session;" +
+      `if(prompt(${JSON.stringify(sendOrCopy)},v)===null)return;` +
       `location.href=${JSON.stringify(`${location.origin}${location.pathname}#/monochrome-session?s=`)}` +
-      "+encodeURIComponent(JSON.parse(s).session)" +
+      "+encodeURIComponent(v)" +
       '}catch(e){alert("dredge bookmarklet: "+e.message)}})()',
   );
 
@@ -94,7 +97,7 @@
 
   async function copy() {
     await navigator.clipboard.writeText(bookmarklet);
-    note = "Bookmarklet copied.";
+    note = "Bookmarklet copied. If your browser drops it when pasted into a bookmark, type javascript: by hand first.";
   }
 </script>
 
@@ -106,6 +109,9 @@
       <Button onclick={copy}>Copy bookmarklet</Button>
       {#if status.state !== "none"}<Button onclick={remove}>Remove</Button>{/if}
     </div>
+    <p class="muted">
+      Or drag <a href={bookmarklet} onclick={(e) => e.preventDefault()}>Send session to dredge</a> to your bookmarks bar.
+    </p>
     {#if note}<p class="muted" role="status">{note}</p>{/if}
     {#if pasting}
       <form class="panel" onsubmit={submit}>
