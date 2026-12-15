@@ -91,7 +91,20 @@ test("copies a bookmarklet that hands the session to this dredge", async () => {
   expect(copied.startsWith("javascript:")).toBe(true);
   expect(copied).toContain(`${location.origin}${location.pathname}#/monochrome-session?s=`);
   expect(copied).toContain("playback-session");
-  expect(await screen.findByText("Bookmarklet copied.")).toBeTruthy();
+  expect(await screen.findByText(/Bookmarklet copied\. .*type javascript: by hand/)).toBeTruthy();
+});
+
+test("offers the bookmarklet as a link to drag to the bookmarks bar, which does nothing when clicked", async () => {
+  const user = userEvent.setup();
+  const writeText = vi.spyOn(navigator.clipboard, "writeText");
+  render(MonochromeSession, { props: { onfail: vi.fn() } });
+  await user.click(await screen.findByRole("button", { name: "Copy bookmarklet" }));
+
+  const link = screen.getByRole("link", { name: "Send session to dredge" });
+  expect(link.getAttribute("href")).toBe(writeText.mock.calls[0][0]);
+  const click = new MouseEvent("click", { bubbles: true, cancelable: true });
+  link.dispatchEvent(click);
+  expect(click.defaultPrevented).toBe(true);
 });
 
 async function copiedBookmarklet(): Promise<() => void> {
@@ -113,12 +126,27 @@ test("the bookmarklet says so when monochrome.st has no session yet", async () =
   expect(alert).toHaveBeenCalledWith(expect.stringContaining("Play a track"));
 });
 
-test("the bookmarklet hands over the session it finds", async () => {
+test("the bookmarklet shows the session it finds, then hands it over", async () => {
   const run = await copiedBookmarklet();
   localStorage.setItem("playback-session", JSON.stringify({ session: "1797324819.a b", expires: 1797324819 }));
+  const prompt = vi.spyOn(window, "prompt").mockImplementation((_, shown) => shown ?? null);
+  location.hash = "";
 
   run();
 
+  expect(prompt).toHaveBeenCalledWith(expect.any(String), "1797324819.a b");
   expect(location.hash).toBe("#/monochrome-session?s=1797324819.a%20b");
+  localStorage.removeItem("playback-session");
+});
+
+test("the bookmarklet hands nothing over when its prompt is cancelled", async () => {
+  const run = await copiedBookmarklet();
+  localStorage.setItem("playback-session", JSON.stringify({ session: "1797324819.abc", expires: 1797324819 }));
+  vi.spyOn(window, "prompt").mockReturnValue(null);
+  location.hash = "";
+
+  run();
+
+  expect(location.hash).toBe("");
   localStorage.removeItem("playback-session");
 });
