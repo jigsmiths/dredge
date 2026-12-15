@@ -107,6 +107,17 @@ test("offers the bookmarklet as a link to drag to the bookmarks bar, which does 
   expect(click.defaultPrevented).toBe(true);
 });
 
+test("the drag link never starts a text selection, so any drag picks it up", async () => {
+  render(MonochromeSession, { props: { onfail: vi.fn() } });
+  const link = await screen.findByRole("link", { name: "Send session to dredge" });
+
+  const select = new Event("selectstart", { bubbles: true, cancelable: true });
+  link.firstChild!.dispatchEvent(select);
+
+  expect(select.defaultPrevented).toBe(true);
+  expect(link.getAttribute("draggable")).toBe("true");
+});
+
 async function copiedBookmarklet(): Promise<() => void> {
   const user = userEvent.setup();
   const writeText = vi.spyOn(navigator.clipboard, "writeText");
