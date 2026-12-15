@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/jigsmiths/dredge/internal/spotify"
 	"github.com/jigsmiths/dredge/internal/track"
@@ -161,6 +162,30 @@ func TestATrackThatArrivesDaysLaterStillJoinsThePlaylist(t *testing.T) {
 	ms, _ := w.jobs.Members(context.Background(), link)
 	if len(ms) != 3 || ms[1].Path != path(uprising) || ms[2].Path != path(wedding) {
 		t.Errorf("members = %+v", ms)
+	}
+}
+
+func TestAPlaylistOfSongsOnlySoulseekHasIsFetchedFromThere(t *testing.T) {
+	w := newWorld(t)
+	w.mayDiscover("alice-lb", jolene, heroes, wedding)
+	w.slsk.mu.Lock()
+	for _, s := range []track.Track{jolene, heroes, wedding} {
+		w.slsk.shared[s.Title] = true
+	}
+	w.slsk.mu.Unlock()
+	w.addUser("alice")
+
+	w.check()
+	deadline := time.Now().Add(10 * time.Second)
+	for len(w.wanted()) > 0 {
+		if time.Now().After(deadline) {
+			t.Fatalf("still wanted without a wanted check: %v", w.wanted())
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	w.settle()
+	if got, want := w.files(), []string{path(wedding), path(heroes), path(jolene)}; !slices.Equal(got, want) {
+		t.Errorf("files = %v, want %v", got, want)
 	}
 }
 

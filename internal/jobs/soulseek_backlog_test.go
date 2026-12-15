@@ -8,7 +8,7 @@ import (
 	"github.com/jigsmiths/dredge/internal/monochrome"
 )
 
-const testSoulseekQueue = 10
+const smallestSoulseekQueue = 1
 
 func wantedForSoulseek(id int64) Wanted {
 	return Wanted{ID: id, Title: stopTheWedding.Title, Artists: stopTheWedding.Artists, DurationMS: stopTheWedding.DurationMS}
@@ -18,7 +18,7 @@ func TestNoMoreSoulseekJobsAreQueuedWhileTheQueueIsFull(t *testing.T) {
 	ctx := context.Background()
 	r := newRig(t)
 	r.m.deps.Soulseek = &fakeSoulseek{t: t}
-	for i := range testSoulseekQueue {
+	for i := range smallestSoulseekQueue {
 		r.m.queueSoulseek(ctx, wantedForSoulseek(int64(i+1)))
 	}
 	queued := func() []Job {
@@ -28,8 +28,8 @@ func TestNoMoreSoulseekJobsAreQueuedWhileTheQueueIsFull(t *testing.T) {
 		}
 		return js
 	}
-	if n := len(queued()); n != testSoulseekQueue {
-		t.Fatalf("queued = %d, want %d", n, testSoulseekQueue)
+	if n := len(queued()); n != smallestSoulseekQueue {
+		t.Fatalf("queued = %d, want %d", n, smallestSoulseekQueue)
 	}
 
 	next := make(chan struct{})
@@ -51,8 +51,8 @@ func TestNoMoreSoulseekJobsAreQueuedWhileTheQueueIsFull(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("the job was never queued after a place freed up")
 	}
-	if n := len(queued()); n != testSoulseekQueue {
-		t.Errorf("queued = %d, want %d", n, testSoulseekQueue)
+	if n := len(queued()); n != smallestSoulseekQueue {
+		t.Errorf("queued = %d, want %d", n, smallestSoulseekQueue)
 	}
 }
 
@@ -60,7 +60,6 @@ func TestAPlaylistSendingMoreTracksToSoulseekThanTheQueueHoldsStillFinishes(t *t
 	r := newRig(t)
 	s := &fakeSoulseek{t: t, ms: 200000}
 	r.m.deps.Soulseek = s
-	r.m.deps.SoulseekQueue = 1
 	r.src.stocked["ISRC2"] = true
 	r.src.failFor = map[string]error{"ISRC1": monochrome.ErrSessionRequired, "ISRC2": monochrome.ErrSessionRequired}
 	r.start()
@@ -79,7 +78,7 @@ func TestATrackAlreadyQueuedForSoulseekDoesNotWaitForAPlace(t *testing.T) {
 	ctx := context.Background()
 	r := newRig(t)
 	r.m.deps.Soulseek = &fakeSoulseek{t: t}
-	for i := range testSoulseekQueue {
+	for i := range smallestSoulseekQueue {
 		r.m.queueSoulseek(ctx, wantedForSoulseek(int64(i+1)))
 	}
 	done := make(chan struct{})
@@ -113,7 +112,7 @@ func TestWaitingForAPlaceInTheSoulseekQueueStopsWhenTheCheckIsCancelled(t *testi
 	ctx, cancel := context.WithCancel(context.Background())
 	r := newRig(t)
 	r.m.deps.Soulseek = &fakeSoulseek{t: t}
-	for i := range testSoulseekQueue {
+	for i := range smallestSoulseekQueue {
 		r.m.queueSoulseek(ctx, wantedForSoulseek(int64(i+1)))
 	}
 	done := make(chan struct{})
