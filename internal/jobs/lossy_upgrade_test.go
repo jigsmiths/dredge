@@ -71,6 +71,58 @@ func TestAFLACThatTurnsUpReplacesTheMP3(t *testing.T) {
 	}
 }
 
+func mp3Held(t *testing.T) (*rig, *fakeSoulseek) {
+	s := &fakeSoulseek{ms: 198400, mp3: true}
+	r := soulseekRig(t, s)
+	r.m.deps.Session = &fakeSessionHolder{}
+	r.start()
+	r.m.CheckWanted()
+	r.waitForJobs(1)
+	r.waitWanted("holding the MP3", keptForAFLAC)
+	r.src.mu.Lock()
+	r.src.stocked[stopTheWedding.ISRC] = true
+	r.src.mu.Unlock()
+	r.search.stock("Ashe stop the wedding", cand(stopTheWedding.ISRC, stopTheWedding.Title, "Ashe"))
+	return r, s
+}
+
+func TestAnMP3IsReplacedFromTheCatalogueWhileTheSessionIsValid(t *testing.T) {
+	r, s := mp3Held(t)
+
+	if err := r.m.SaveSession(context.Background(), sessionFor(time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	r.waitWanted("emptied", func(ws map[string]Wanted) bool { return len(ws) == 0 })
+	r.waitForJobs(2)
+
+	if _, err := os.Stat(filepath.Join(r.root, singleFLAC)); err != nil {
+		t.Errorf("the FLAC was not filed: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(r.root, ".dredge-trash", singleMP3)); err != nil {
+		t.Errorf("the MP3 is not in the trash: %v", err)
+	}
+	if p, ok, _ := r.m.deps.Library.ByISRC(context.Background(), stopTheWedding.ISRC); !ok || filepath.Ext(p) != ".flac" {
+		t.Errorf("indexed as %q %v, want the FLAC", p, ok)
+	}
+	if s.fetched() != 1 {
+		t.Errorf("Soulseek was asked %d times, want only for the MP3", s.fetched())
+	}
+}
+
+func TestAnMP3StaysWithSoulseekWithoutASession(t *testing.T) {
+	r, s := mp3Held(t)
+
+	r.m.CheckWanted()
+	r.waitForJobs(2)
+
+	if s.fetched() != 2 {
+		t.Errorf("Soulseek was asked %d times, want it asked for a FLAC again", s.fetched())
+	}
+	if ws := r.wanted(); !keptForAFLAC(ws) {
+		t.Errorf("wanted = %+v, want it kept for a FLAC", ws)
+	}
+}
+
 func TestLookingForAFLACDoesNotTakeAnotherMP3(t *testing.T) {
 	s := &fakeSoulseek{ms: 198400, mp3: true}
 	r := soulseekRig(t, s)

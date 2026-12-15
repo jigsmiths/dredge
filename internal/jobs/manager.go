@@ -445,23 +445,35 @@ func (m *Manager) checkWanted(ctx context.Context, force bool) {
 		slog.Error("scanning the library for wanted tracks", "err", err)
 		return
 	}
-	tracks := make([]track.Track, len(due))
-	for i, w := range due {
-		tracks[i] = w.Track()
-	}
 	search := d.Search
 	if m.catalogueGated(ctx) {
 		search = noSearch{}
 	}
+	var holding, rest []Wanted
+	for _, w := range due {
+		if w.LossyPath != "" {
+			holding = append(holding, w)
+		} else {
+			rest = append(rest, w)
+		}
+	}
 	found := 0
-	resolve.Resolve(ctx, tracks, d.Library, search, d.Workers, func(it resolve.Item) {
-		if ctx.Err() != nil {
-			return
+	look := func(ws []Wanted, lib resolve.Library) {
+		tracks := make([]track.Track, len(ws))
+		for i, w := range ws {
+			tracks[i] = w.Track()
 		}
-		if m.settleWanted(ctx, due[it.Pos], it) {
-			found++
-		}
-	})
+		resolve.Resolve(ctx, tracks, lib, search, d.Workers, func(it resolve.Item) {
+			if ctx.Err() != nil {
+				return
+			}
+			if m.settleWanted(ctx, ws[it.Pos], it) {
+				found++
+			}
+		})
+	}
+	look(rest, d.Library)
+	look(holding, losslessOnly{d.Library})
 	if ctx.Err() != nil {
 		return
 	}
@@ -473,6 +485,13 @@ func (m *Manager) checkWanted(ctx context.Context, force bool) {
 // queued from the catalogue.
 func (m *Manager) settleWanted(ctx context.Context, w Wanted, it resolve.Item) (queued bool) {
 	if w.LossyPath != "" {
+		if it.Status == resolve.Need && !w.LossyInCatalogue && m.sessionUsable(ctx) {
+			_, _, err := m.submitTrack(ctx, it.Track.ISRC, it.Track.Title, it.Track.Artists, w.Origin, w.key)
+			if err == nil {
+				return true
+			}
+			slog.Error("queueing a FLAC for an MP3", "title", w.Title, "err", err)
+		}
 		m.queueSoulseek(ctx, w)
 		if err := m.CheckedWanted(ctx, w.ID, w.Reason); err != nil {
 			slog.Error("updating a wanted track", "title", w.Title, "err", err)
@@ -586,6 +605,9 @@ func (m *Manager) process(ctx context.Context, j Job) error {
 
 		wantMissing   bool
 		alreadyWanted trackPositions
+
+		upgrading bool
+		mp3Held   Wanted
 	)
 	if _, picked := strings.CutPrefix(j.URL, pickedPrefix); picked {
 		rows, err := st.Tracks(ctx, j.ID)
@@ -599,7 +621,16 @@ func (m *Manager) process(ctx context.Context, j Job) error {
 		if err != nil && ctx.Err() == nil && !errors.Is(err, monochrome.ErrNotStocked) {
 			slog.Warn("no album details", "isrc", rows[0].ISRC, "err", err)
 		}
-		it, err := resolve.Direct(ctx, t, d.Library)
+		var lib resolve.Library = d.Library
+		if j.wantedKey != "" {
+			if mp3Held, upgrading, err = m.holdingMP3(ctx, j.wantedKey); err != nil {
+				return err
+			}
+			if upgrading {
+				lib = losslessOnly{d.Library}
+			}
+		}
+		it, err := resolve.Direct(ctx, t, lib)
 		if err != nil {
 			return err
 		}
@@ -707,6 +738,9 @@ func (m *Manager) process(ctx context.Context, j Job) error {
 		m.addWanted(ctx, items, results, j.Origin, alreadyWanted)
 	}
 	m.record(ctx, j, items, results, wantMissing)
+	if upgrading {
+		m.replacedMP3(ctx, mp3Held, results)
+	}
 
 	if m3uID != "" {
 		if paths := download.Placed(items, results); len(paths) > 0 {
