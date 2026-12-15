@@ -465,6 +465,39 @@ func TestDownloadNamesAMissingPlaybackSession(t *testing.T) {
 	}
 }
 
+func TestDownloadSendsThePlaybackSession(t *testing.T) {
+	f := newFake(t)
+	f.track = func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Query().Get("s") != "1797324819.abc" {
+			w.WriteHeader(http.StatusUnauthorized)
+			_, _ = fmt.Fprint(w, `{"error":"SESSION_REQUIRED"}`)
+			return
+		}
+		_, _ = w.Write(flacBytes)
+	}
+	c := f.client()
+	c.SetSession("1797324819.abc")
+	var buf bytes.Buffer
+	if _, err := c.Download(context.Background(), Track{ID: "1"}, &buf); err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(buf.Bytes(), flacBytes) {
+		t.Errorf("got %d bytes, want the FLAC", buf.Len())
+	}
+}
+
+func TestSessionExpiryIsReadFromTheSession(t *testing.T) {
+	got, err := SessionExpiry("1797324819.8Xoz-sj21K9B.hbQj")
+	if err != nil || !got.Equal(time.Unix(1797324819, 0)) {
+		t.Errorf("SessionExpiry = %v, %v; want %v", got, err, time.Unix(1797324819, 0))
+	}
+	for _, bad := range []string{"", "abc", "abc.def", "1797324819", "-5.abc"} {
+		if _, err := SessionExpiry(bad); err == nil {
+			t.Errorf("SessionExpiry(%q) accepted a malformed session", bad)
+		}
+	}
+}
+
 func TestDownloadLeavesOtherUnauthorizedAnswersAsPlainErrors(t *testing.T) {
 	f := newFake(t)
 	f.track = func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusUnauthorized) }

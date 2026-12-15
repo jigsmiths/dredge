@@ -45,6 +45,7 @@ type Deps struct {
 	Details  resolve.Detailer // optional: albums for tracks picked from search
 	Lookup   Lookup           // optional: fills in a song wanted by name
 	Soulseek Soulseek         // optional: where wanted tracks the catalogue lacks are looked for next
+	Session  SessionHolder
 	Layout   library.Layout
 	Workers  int
 	Jobs     int
@@ -74,6 +75,7 @@ type Manager struct {
 	scanMu  sync.Mutex
 	wake    chan struct{}
 	recheck chan struct{}
+	now     func() time.Time
 
 	mu      sync.Mutex
 	running map[int64]*running
@@ -157,7 +159,7 @@ func NewManager(s *Store, d Deps) *Manager {
 	}
 	return &Manager{
 		Store: s, deps: d, running: map[int64]*running{},
-		wake: make(chan struct{}, 1), recheck: make(chan struct{}, 1),
+		wake: make(chan struct{}, 1), recheck: make(chan struct{}, 1), now: time.Now,
 	}
 }
 
@@ -318,6 +320,7 @@ func (m *Manager) Run(ctx context.Context) error {
 	if err := m.Recover(ctx); err != nil {
 		return err
 	}
+	m.loadSession(ctx)
 	poll := m.deps.Poll
 	if poll <= 0 {
 		poll = 5 * time.Second
@@ -440,7 +443,7 @@ func (m *Manager) settleWanted(ctx context.Context, w Wanted, it resolve.Item) (
 	var err error
 	switch it.Status {
 	case resolve.Need:
-		if w.LossyInCatalogue {
+		if w.LossyInCatalogue && (w.Reason != sessionRequiredReason || !m.sessionUsable(ctx)) {
 			m.queueSoulseek(ctx, w)
 			err = m.CheckedWanted(ctx, w.ID, w.Reason)
 			break
@@ -706,6 +709,7 @@ func (m *Manager) addWanted(ctx context.Context, items []resolve.Item, results [
 		case results[i].Outcome == download.SessionRequired:
 			toSoulseek[wantedKey(t)] = true
 			m.gateCatalogue(ctx)
+			m.rejectSession(ctx)
 		case it.Status == resolve.NoMatch:
 			toSoulseek[wantedKey(t)] = true
 		}
