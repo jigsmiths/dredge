@@ -69,9 +69,10 @@ type Client struct {
 	stall    time.Duration
 	timeout  time.Duration // for each request that is not a download
 
-	mu      sync.Mutex
-	api     string
-	checked time.Time
+	mu           sync.Mutex
+	api          string
+	checked      time.Time
+	cannotSearch map[string]bool
 
 	sessionMu sync.Mutex
 	session   string
@@ -115,7 +116,7 @@ func New(web, apiOverride string, hc *http.Client) *Client {
 		hc = &http.Client{}
 	}
 	return &Client{
-		web: web, override: strings.TrimRight(apiOverride, "/"), fallback: defaultAPI, http: hc,
+		web: web, override: strings.TrimRight(apiOverride, "/"), fallback: defaultAPI, http: hc, cannotSearch: map[string]bool{},
 		now: time.Now, sleep: sleep, stall: stallTimeout, timeout: requestTimeout,
 	}
 }
@@ -152,6 +153,9 @@ func (c *Client) apiBase(ctx context.Context) (string, error) {
 		return c.api, nil
 	}
 	base, err := c.discover(ctx)
+	if err == nil && c.cannotSearch[base] {
+		err = fmt.Errorf("monochrome: %s cannot search", base)
+	}
 	if err != nil {
 		if c.api == "" {
 			slog.Warn("monochrome: using the built-in API address", "api", c.fallback, "err", err)
@@ -289,7 +293,7 @@ func (c *Client) getRetry(ctx context.Context, u string) (*http.Response, error)
 			lastErr = fmt.Errorf("HTTP %d", resp.StatusCode)
 		default:
 			_ = resp.Body.Close()
-			return nil, fmt.Errorf("HTTP %d", resp.StatusCode)
+			return nil, httpStatus(resp.StatusCode)
 		}
 	}
 	return nil, lastErr
@@ -354,15 +358,33 @@ func (c *Client) search(ctx context.Context, base, q string, limit int) ([]rawTr
 	return sr.Tracks, nil
 }
 
-// Search returns what the catalogue lists for a free-text query as match
-// candidates. Only downloadable entries with an ISRC are included, so a match
-// is also a promise that the track can be fetched.
-func (c *Client) Search(ctx context.Context, query string, limit int) ([]match.Candidate, error) {
+type httpStatus int
+
+func (s httpStatus) Error() string { return fmt.Sprintf("HTTP %d", int(s)) }
+
+// Monochrome's web client can point at a server with another API.
+func (c *Client) searchAPI(ctx context.Context, q string, limit int) ([]rawTrack, error) {
 	base, err := c.apiBase(ctx)
 	if err != nil {
 		return nil, err
 	}
-	raw, err := c.search(ctx, base, query, limit)
+	raw, err := c.search(ctx, base, q, limit)
+	if !errors.Is(err, httpStatus(http.StatusNotFound)) || base == c.fallback || c.override != "" {
+		return raw, err
+	}
+	slog.Warn("monochrome: the discovered API cannot search, using the built-in one", "api", base, "fallback", c.fallback)
+	c.mu.Lock()
+	c.api, c.checked = c.fallback, c.now()
+	c.cannotSearch[base] = true
+	c.mu.Unlock()
+	return c.search(ctx, c.fallback, q, limit)
+}
+
+// Search returns what the catalogue lists for a free-text query as match
+// candidates. Only downloadable entries with an ISRC are included, so a match
+// is also a promise that the track can be fetched.
+func (c *Client) Search(ctx context.Context, query string, limit int) ([]match.Candidate, error) {
+	raw, err := c.searchAPI(ctx, query, limit)
 	if err != nil {
 		return nil, err
 	}
@@ -415,12 +437,8 @@ func (c *Client) Find(ctx context.Context, isrc, artist, title string) (Track, e
 	if isrc == "" {
 		return Track{}, ErrNotStocked
 	}
-	base, err := c.apiBase(ctx)
-	if err != nil {
-		return Track{}, err
-	}
 	for _, q := range queries(artist, title) {
-		raw, err := c.search(ctx, base, q, 25)
+		raw, err := c.searchAPI(ctx, q, 25)
 		if err != nil {
 			return Track{}, err
 		}
