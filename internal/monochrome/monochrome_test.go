@@ -101,6 +101,7 @@ func newFake(t *testing.T) *fake {
 		}
 		_, _ = fmt.Fprint(w, f.search(r.URL.Query().Get("q")))
 	})
+	mux.HandleFunc("/conductor/", http.NotFound)
 	mux.HandleFunc("/api/track/", func(w http.ResponseWriter, r *http.Request) {
 		if f.track != nil {
 			f.track(w, r)
@@ -363,6 +364,23 @@ func TestDiscoveryReadsABundleWithAnExtraCatalogDefault(t *testing.T) {
 	f.bundle = "bundle_catalog.js"
 	if _, err := f.client().Find(context.Background(), "USSM10009075", "Heart", "Barracuda"); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestADiscoveredAddressThatCannotSearchGivesWayToTheBuiltInOne(t *testing.T) {
+	f := newFake(t)
+	f.apiPrefix = "/conductor"
+	c := f.client()
+	c.fallback = f.srv.URL + "/api"
+	if _, err := c.Find(context.Background(), "USSM10009075", "Heart", "Barracuda"); err != nil {
+		t.Fatal(err)
+	}
+	if cs, err := c.Search(context.Background(), "Heart Barracuda", 5); err != nil || len(cs) == 0 {
+		t.Errorf("search = %v, %v, want results from the built-in address", cs, err)
+	}
+	c.now = func() time.Time { return time.Now().Add(2 * discoveryTTL) }
+	if base, _ := c.apiBase(context.Background()); base != c.fallback {
+		t.Errorf("rediscovered %q, want the built-in address for downloads too", base)
 	}
 }
 
