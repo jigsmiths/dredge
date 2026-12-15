@@ -87,6 +87,9 @@ func (a *api) routes(r chi.Router) {
 	r.Get("/wanted/settings", a.wantSettings)
 	r.Put("/wanted/settings", a.saveWantSettings)
 	r.Delete("/wanted/{id}", a.unwant)
+	r.Get("/monochrome/session", a.session)
+	r.Put("/monochrome/session", a.saveSession)
+	r.Delete("/monochrome/session", a.clearSession)
 	r.Get("/search", a.search)
 	r.Post("/scan", a.scan)
 	if a.Recs != nil {
@@ -139,6 +142,38 @@ func (a *api) saveWantSettings(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	a.wantSettings(w, r)
+}
+
+func (a *api) session(w http.ResponseWriter, r *http.Request) {
+	st, err := a.Jobs.SessionStatus(r.Context())
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, st)
+}
+
+func (a *api) saveSession(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Session string `json:"session"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<12)).Decode(&in); err != nil {
+		writeError(w, http.StatusBadRequest, `expected {"session"}`)
+		return
+	}
+	if err := a.Jobs.SaveSession(r.Context(), in.Session); err != nil {
+		fail(w, err)
+		return
+	}
+	a.session(w, r)
+}
+
+func (a *api) clearSession(w http.ResponseWriter, r *http.Request) {
+	if err := a.Jobs.ClearSession(r.Context()); err != nil {
+		fail(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }
 
 func (a *api) checkWanted(w http.ResponseWriter, _ *http.Request) {

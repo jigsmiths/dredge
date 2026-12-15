@@ -60,7 +60,7 @@ func serve(ctx context.Context, e *env) error {
 	dz := deezer.New("", nil)
 	deps := jobs.Deps{
 		Spotify: d.spotify, ListenBrainz: d.listenbrainz, Mixes: recs.Mixes{DB: d.conn}, Search: d.search, Source: d.source, Library: d.index, Details: d.details,
-		Lookup: dz,
+		Lookup: dz, Session: d.session,
 		Layout: layout, Workers: cfg.Workers, Jobs: cfg.Jobs, WantEvery: cfg.WantEvery, SoulseekQueue: cfg.SoulseekQueue,
 	}
 	switch on, partly := cfg.Soulseek(); {

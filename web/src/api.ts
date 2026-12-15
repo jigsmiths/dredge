@@ -47,6 +47,8 @@ export type Wanted = {
 
 export type Hit ={ isrc: string; title: string; artists: string[]; duration_ms: number };
 
+export type SessionStatus = { state: "none" | "valid" | "expired" | "rejected"; expires?: string };
+
 export type RecUser = { id: number; navidrome_user: string; listenbrainz_user: string; follow: string[] };
 
 export type RecUserInput = {
@@ -137,6 +139,9 @@ export const api = {
   saveRecUser: (u: RecUserInput, id?: number) =>
     id ? call<RecUser>("PUT", `/recs/users/${id}`, u) : call<RecUser>("POST", "/recs/users", u),
   removeRecUser: (id: number) => call<void>("DELETE", `/recs/users/${id}`),
+  session: () => call<SessionStatus>("GET", "/monochrome/session"),
+  saveSession: (session: string) => call<SessionStatus>("PUT", "/monochrome/session", { session }),
+  clearSession: () => call<void>("DELETE", "/monochrome/session"),
 };
 
 export const active = (j: { status: string }) =>
