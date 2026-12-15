@@ -19,6 +19,6 @@ permissions:
 
 jobs:
   release:
-    uses: jigsmiths/.github/.github/workflows/go-release.yml@ci/release-guard
+    uses: jigsmiths/.github/.github/workflows/go-release.yml@main
     with:
       mode: ${{ inputs.mode }}
