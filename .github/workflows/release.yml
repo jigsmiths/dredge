@@ -19,10 +19,6 @@ permissions:
 
 jobs:
   release:
-    if: >-
-      github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' ||
-      (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push'))
-    uses: jigsmiths/.github/.github/workflows/go-release.yml@main
+    uses: jigsmiths/.github/.github/workflows/go-release.yml@ci/release-guard
     with:
-      mode: ${{ inputs.mode || 'next' }}
-      ref: ${{ github.event.workflow_run.head_sha }}
+      mode: ${{ inputs.mode }}
