@@ -194,7 +194,7 @@ func TestAnMP3OfTheWrongLengthIsNotFiled(t *testing.T) {
 func TestATrackTheCatalogueOnlyHasAsAACIsLookedForOnSoulseek(t *testing.T) {
 	r := newRig(t)
 	r.m.deps.Soulseek = &fakeSoulseek{t: t, ms: 200000}
-	if err := r.m.Store.addWanted(context.Background(), tr("Barracuda", "Heart"), "lossy only", Requested, true); err != nil {
+	if err := r.m.Store.addWanted(context.Background(), tr("Barracuda", "Heart"), "lossy only", Requested, CatalogueLossy); err != nil {
 		t.Fatal(err)
 	}
 	r.start()

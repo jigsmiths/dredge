@@ -166,3 +166,25 @@ func TestANewSessionSendsParkedTracksBackToTheCatalogue(t *testing.T) {
 	}
 	r.waitWanted("emptied", func(ws map[string]Wanted) bool { return len(ws) == 0 })
 }
+
+func TestAParkedTrackGoesBackToTheCatalogueAfterItsReasonChanged(t *testing.T) {
+	r, _ := sessionRig(t)
+	const isrc = "USTEST000001"
+	r.search.results["Heart barracuda"] = []match.Candidate{cand(isrc, "Barracuda", "Heart")}
+	r.src.stocked[isrc] = true
+	r.src.failFor = map[string]error{isrc: monochrome.ErrSessionRequired}
+	r.start()
+	r.waitFor(r.submit(plID2).ID, Done, Partial, Failed)
+	r.waitWanted("parked Barracuda", func(ws map[string]Wanted) bool { _, ok := ws["Barracuda"]; return ok })
+	if err := r.m.CheckedWanted(context.Background(), r.wanted()["Barracuda"].ID, "search: monochrome: search: HTTP 404"); err != nil {
+		t.Fatal(err)
+	}
+
+	r.src.mu.Lock()
+	r.src.failFor = nil
+	r.src.mu.Unlock()
+	if err := r.m.SaveSession(context.Background(), sessionFor(time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	r.waitWanted("emptied", func(ws map[string]Wanted) bool { return len(ws) == 0 })
+}

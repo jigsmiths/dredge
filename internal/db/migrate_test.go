@@ -94,6 +94,24 @@ func TestOnlyWeeklyDiscoveryIsFollowedAfterTheListenBrainzTypesGo(t *testing.T) 
 	}
 }
 
+func TestParkedWantedTracksAreMarkedAsNeedingASession(t *testing.T) {
+	conn := migratedUpTo(t, "0014_wanted_lossy_path.sql")
+	if _, err := conn.Exec(`
+		INSERT INTO wanted (key, title, reason, lossy_in_catalogue, added_at) VALUES
+			('a', 'Parked', 'search: monochrome: search: HTTP 404', 1, 1),
+			('b', 'AAC', 'lossy only', 1, 1),
+			('c', 'Missing', 'no candidate', 0, 1)`); err != nil {
+		t.Fatal(err)
+	}
+	if err := migrate(conn, migrationsFS); err != nil {
+		t.Fatal(err)
+	}
+	got := column(t, conn, `SELECT title || ' ' || catalogue FROM wanted ORDER BY title`)
+	if want := []string{"AAC lossy", "Missing missing", "Parked needs_session"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("catalogue = %v, want %v", got, want)
+	}
+}
+
 func TestFollowedTypesMoveToTheirOwnTableWithTheUsersKept(t *testing.T) {
 	conn := migratedUpTo(t, "0008_expire.sql")
 	if _, err := conn.Exec(`INSERT INTO rec_users (navidrome_user, navidrome_password, listenbrainz_user, follow, created_at)

@@ -485,7 +485,7 @@ func (m *Manager) checkWanted(ctx context.Context, force bool) {
 // queued from the catalogue.
 func (m *Manager) settleWanted(ctx context.Context, w Wanted, it resolve.Item) (queued bool) {
 	if w.LossyPath != "" {
-		if it.Status == resolve.Need && !w.LossyInCatalogue && m.sessionUsable(ctx) {
+		if it.Status == resolve.Need && w.Catalogue != CatalogueLossy && m.sessionUsable(ctx) {
 			_, _, err := m.submitTrack(ctx, it.Track.ISRC, it.Track.Title, it.Track.Artists, w.Origin, w.key)
 			if err == nil {
 				return true
@@ -501,7 +501,7 @@ func (m *Manager) settleWanted(ctx context.Context, w Wanted, it resolve.Item) (
 	var err error
 	switch it.Status {
 	case resolve.Need:
-		if w.LossyInCatalogue && (w.Reason != sessionRequiredReason || !m.sessionUsable(ctx)) {
+		if w.Catalogue == CatalogueLossy || (w.Catalogue == CatalogueNeedsSession && !m.sessionUsable(ctx)) {
 			m.queueSoulseekLater([]Wanted{w})
 			err = m.CheckedWanted(ctx, w.ID, w.Reason)
 			break
@@ -758,7 +758,7 @@ func (m *Manager) addWanted(ctx context.Context, items []resolve.Item, results [
 	ctx = context.WithoutCancel(ctx)
 	toSoulseek := map[string]bool{}
 	for i, it := range items {
-		reason, lossy := "", false
+		reason, catalogue := "", CatalogueMissing
 		switch {
 		case already[i]:
 			continue
@@ -767,14 +767,14 @@ func (m *Manager) addWanted(ctx context.Context, items []resolve.Item, results [
 		case results[i].Outcome == download.NotStocked:
 			reason = "not stocked"
 		case results[i].Outcome == download.LossyOnly:
-			reason, lossy = "lossy only", true
+			reason, catalogue = "lossy only", CatalogueLossy
 		case results[i].Outcome == download.SessionRequired:
-			reason, lossy = sessionRequiredReason, true
+			reason, catalogue = sessionRequiredReason, CatalogueNeedsSession
 		default:
 			continue
 		}
 		t := withoutMatchedISRC(it.Track)
-		if err := m.Store.addWanted(ctx, t, reason, origin, lossy); err != nil {
+		if err := m.Store.addWanted(ctx, t, reason, origin, catalogue); err != nil {
 			slog.Error("recording a wanted track", "title", t.Title, "err", err)
 			continue
 		}
