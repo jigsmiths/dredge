@@ -33,13 +33,17 @@
   });
 
   const noSessionYet = "No Monochrome session here yet. Play a track on monochrome.st, then try again.";
-  const sendOrCopy = "Monochrome session. OK sends it to dredge; copy it from here if you need it.";
+  const sendOrCopy =
+    "Monochrome session. OK sends it to dredge; copy it from here if you need it. To get a new session instead, clear the box and press OK.";
+  const startOver = "Session cleared. Play a track, then click this bookmark again.";
   const bookmarklet = $derived(
     "javascript:(()=>{try{" +
       'const s=localStorage.getItem("playback-session");' +
       `if(!s){alert(${JSON.stringify(noSessionYet)});return}` +
       "const v=JSON.parse(s).session;" +
-      `if(prompt(${JSON.stringify(sendOrCopy)},v)===null)return;` +
+      `const a=prompt(${JSON.stringify(sendOrCopy)},v);` +
+      "if(a===null)return;" +
+      `if(a.trim()===""){localStorage.removeItem("playback-session");alert(${JSON.stringify(startOver)});location.reload();return}` +
       `location.href=${JSON.stringify(`${location.origin}${location.pathname}#/monochrome-session?s=`)}` +
       "+encodeURIComponent(v)" +
       '}catch(e){alert("dredge bookmarklet: "+e.message)}})()',
