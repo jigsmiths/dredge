@@ -32,10 +32,14 @@
     return "";
   });
 
+  const noSessionYet = "No Monochrome session here yet. Play a track on monochrome.st, then try again.";
   const bookmarklet = $derived(
-    "javascript:location.href=" +
-      JSON.stringify(`${location.origin}${location.pathname}#/monochrome-session?s=`) +
-      "+encodeURIComponent(JSON.parse(localStorage[`playback-session`]).session)",
+    "javascript:(()=>{try{" +
+      'const s=localStorage.getItem("playback-session");' +
+      `if(!s){alert(${JSON.stringify(noSessionYet)});return}` +
+      `location.href=${JSON.stringify(`${location.origin}${location.pathname}#/monochrome-session?s=`)}` +
+      "+encodeURIComponent(JSON.parse(s).session)" +
+      '}catch(e){alert("dredge bookmarklet: "+e.message)}})()',
   );
 
   api.session().then(
