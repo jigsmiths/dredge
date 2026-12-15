@@ -492,7 +492,7 @@ func (m *Manager) settleWanted(ctx context.Context, w Wanted, it resolve.Item) (
 			}
 			slog.Error("queueing a FLAC for an MP3", "title", w.Title, "err", err)
 		}
-		m.queueSoulseek(ctx, w)
+		m.queueSoulseekLater([]Wanted{w})
 		if err := m.CheckedWanted(ctx, w.ID, w.Reason); err != nil {
 			slog.Error("updating a wanted track", "title", w.Title, "err", err)
 		}
@@ -502,7 +502,7 @@ func (m *Manager) settleWanted(ctx context.Context, w Wanted, it resolve.Item) (
 	switch it.Status {
 	case resolve.Need:
 		if w.LossyInCatalogue && (w.Reason != sessionRequiredReason || !m.sessionUsable(ctx)) {
-			m.queueSoulseek(ctx, w)
+			m.queueSoulseekLater([]Wanted{w})
 			err = m.CheckedWanted(ctx, w.ID, w.Reason)
 			break
 		}
@@ -518,7 +518,7 @@ func (m *Manager) settleWanted(ctx context.Context, w Wanted, it resolve.Item) (
 	case resolve.Duplicate:
 		err = m.DeleteWanted(ctx, w.ID)
 	case resolve.NoMatch, resolve.Ambiguous:
-		m.queueSoulseek(ctx, w)
+		m.queueSoulseekLater([]Wanted{w})
 		fallthrough
 	default:
 		err = m.CheckedWanted(ctx, w.ID, it.Reason)

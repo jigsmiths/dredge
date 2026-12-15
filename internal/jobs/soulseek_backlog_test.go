@@ -6,12 +6,54 @@ import (
 	"time"
 
 	"github.com/jigsmiths/dredge/internal/monochrome"
+	"github.com/jigsmiths/dredge/internal/track"
 )
 
 const smallestSoulseekQueue = 1
 
 func wantedForSoulseek(id int64) Wanted {
 	return Wanted{ID: id, Title: stopTheWedding.Title, Artists: stopTheWedding.Artists, DurationMS: stopTheWedding.DurationMS}
+}
+
+func TestAWantedCheckFinishesWhileTheSoulseekQueueIsFull(t *testing.T) {
+	r := soulseekRig(t, &fakeSoulseek{})
+	ctx, cancel := context.WithCancel(context.Background())
+	t.Cleanup(cancel)
+	r.m.deps.Session = &fakeSessionHolder{}
+	if err := r.m.SaveSession(ctx, sessionFor(time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	r.m.queueSoulseek(ctx, wantedForSoulseek(99))
+
+	const barracuda = "USTEST000001"
+	if err := r.m.AddWanted(ctx, track.Track{Title: "Barracuda", Artists: []string{"Heart"}, DurationMS: 260000, ISRC: barracuda}, "no match"); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.m.HoldLossy(ctx, r.wanted()["Barracuda"].ID, "Singles/Heart/Barracuda.mp3", holdingAnMP3); err != nil {
+		t.Fatal(err)
+	}
+	r.search.stock("Heart barracuda", cand(barracuda, "Barracuda", "Heart"))
+
+	checked := make(chan struct{})
+	go func() {
+		r.m.checkWanted(ctx, true)
+		close(checked)
+	}()
+	select {
+	case <-checked:
+	case <-time.After(3 * time.Second):
+		t.Fatal("the wanted check waited for room on Soulseek")
+	}
+	js, err := r.m.List(ctx, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, j := range js {
+		if j.URL == pickedPrefix+barracuda {
+			return
+		}
+	}
+	t.Errorf("jobs = %+v, want a catalogue job for the MP3", js)
 }
 
 func TestNoMoreSoulseekJobsAreQueuedWhileTheQueueIsFull(t *testing.T) {
