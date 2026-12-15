@@ -224,6 +224,22 @@ func TestATrackTheCatalogueWillNotServeWithoutASessionGoesStraightToSoulseek(t *
 	}
 }
 
+func TestATrackWithNoCatalogueMatchGoesStraightToSoulseek(t *testing.T) {
+	r := newRig(t)
+	s := &fakeSoulseek{t: t, ms: 200000}
+	r.m.deps.Soulseek = s
+	r.start()
+	j := r.submit(plID)
+	r.waitFor(j.ID, Done, Partial)
+
+	r.waitWanted("lost Unknown", func(ws map[string]Wanted) bool { _, ok := ws["Unknown"]; return !ok })
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if len(s.asks) != 1 || s.asks[0].Title != "Unknown" {
+		t.Errorf("Soulseek was asked for %+v, want Unknown once without a wanted check", s.asks)
+	}
+}
+
 func TestAWantedTrackStaysWhenSoulseekHasNoFileThatFits(t *testing.T) {
 	r := soulseekRig(t, &fakeSoulseek{err: slskd.ErrNoFile})
 	r.start()
