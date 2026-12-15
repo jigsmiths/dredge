@@ -178,3 +178,30 @@ describe("removing a job from history", () => {
     expect(location.hash).toBe("#/");
   });
 });
+
+describe("Monochrome session handoff", () => {
+  test("saves the session from the link and drops it from the address", async () => {
+    fakeApi.saveSession.mockResolvedValue({ state: "valid", expires: "2026-12-15T08:53:39Z" });
+    location.hash = "#/monochrome-session?s=1797324819.abc%2Bdef";
+    render(App);
+
+    await waitFor(() => expect(fakeApi.saveSession).toHaveBeenCalledWith("1797324819.abc+def"));
+    expect(location.href).not.toContain("1797324819");
+    expect(await screen.findByRole("textbox", { name: "Song or link" })).toBeTruthy();
+  });
+
+  test("waits for the API key before saving", async () => {
+    localStorage.clear();
+    const user = userEvent.setup();
+    fakeApi.list.mockRejectedValueOnce(new Unauthorized("API key needed"));
+    fakeApi.saveSession.mockResolvedValue({ state: "valid", expires: "2026-12-15T08:53:39Z" });
+    location.hash = "#/monochrome-session?s=1797324819.abc";
+    render(App);
+
+    await user.type(await screen.findByLabelText("API key"), "k");
+    expect(fakeApi.saveSession).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "Save" }));
+
+    await waitFor(() => expect(fakeApi.saveSession).toHaveBeenCalledWith("1797324819.abc"));
+  });
+});

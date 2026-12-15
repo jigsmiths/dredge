@@ -7,6 +7,7 @@
   import CurrentJobs from "./CurrentJobs.svelte";
   import JobDetail from "./JobDetail.svelte";
   import JobHistory from "./JobHistory.svelte";
+  import MonochromeSession from "./MonochromeSession.svelte";
   import Recs from "./Recs.svelte";
   import Search from "./Search.svelte";
   import WantedList from "./WantedList.svelte";
@@ -21,13 +22,22 @@
   let selected = $state<number | null>(null);
   let recs = $state(false);
   let version = $state("");
+  let handoff = $state("");
 
   fetch("/health")
     .then((r) => r.json())
     .then((h) => (version = h.version ?? ""))
     .catch(() => {});
 
+  const dropSessionFromHistory = () =>
+    window.history.replaceState(null, "", location.pathname + location.search + "#/");
+
   const fromHash = () => {
+    const s = location.hash.match(/^#\/monochrome-session\?s=([^&]+)/);
+    if (s) {
+      handoff = decodeURIComponent(s[1]);
+      dropSessionFromHistory();
+    }
     const m = location.hash.match(/^#\/jobs\/(\d+)$/);
     selected = m ? Number(m[1]) : null;
     recs = location.hash === "#/recs";
@@ -106,6 +116,7 @@
         {#if selected !== null}
           <JobDetail id={selected} />
         {:else}
+          <MonochromeSession {handoff} onhandled={() => (handoff = "")} onfail={fail} />
           <Search bind:error onchange={refresh} onfail={fail} />
           <CurrentJobs jobs={current} {loaded} />
           <WantedList {wanted} onchange={refresh} onfail={fail} />

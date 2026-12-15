@@ -1,0 +1,95 @@
+import { render, screen, waitFor } from "@testing-library/svelte";
+import userEvent from "@testing-library/user-event";
+import { beforeEach, expect, test, vi } from "vitest";
+import MonochromeSession from "./MonochromeSession.svelte";
+import { fakeApi, reset } from "./test/fake";
+
+vi.mock("./api", async (orig) => ({
+  ...(await orig<typeof import("./api")>()),
+  api: (await import("./test/fake")).fakeApi,
+}));
+
+const expires = "2026-12-15T08:53:39Z";
+const until = new Date(expires).toLocaleString();
+
+beforeEach(reset);
+
+test("says when there is no session and where downloads go instead", async () => {
+  render(MonochromeSession, { props: { onfail: vi.fn() } });
+
+  expect(await screen.findByText("No Monochrome session. Downloads go to Soulseek.")).toBeTruthy();
+});
+
+test("shows until when a session is valid", async () => {
+  fakeApi.session.mockResolvedValue({ state: "valid", expires });
+  render(MonochromeSession, { props: { onfail: vi.fn() } });
+
+  expect(await screen.findByText(`Monochrome session valid until ${until}.`)).toBeTruthy();
+});
+
+test("names a refused session", async () => {
+  fakeApi.session.mockResolvedValue({ state: "rejected", expires });
+  render(MonochromeSession, { props: { onfail: vi.fn() } });
+
+  expect(await screen.findByText("Monochrome refused the session. Downloads go to Soulseek.")).toBeTruthy();
+});
+
+test("saves a pasted session and shows the new status", async () => {
+  const user = userEvent.setup();
+  fakeApi.saveSession.mockResolvedValue({ state: "valid", expires });
+  render(MonochromeSession, { props: { onfail: vi.fn() } });
+
+  await user.click(await screen.findByRole("button", { name: "Paste session" }));
+  await user.type(screen.getByLabelText("Monochrome session"), "1797324819.abc");
+  await user.click(screen.getByRole("button", { name: "Save" }));
+
+  expect(fakeApi.saveSession).toHaveBeenCalledWith("1797324819.abc");
+  expect(await screen.findByText(`Monochrome session valid until ${until}.`)).toBeTruthy();
+});
+
+test("shows why a session was not accepted", async () => {
+  const user = userEvent.setup();
+  fakeApi.saveSession.mockRejectedValue(new Error("invalid: monochrome: not a playback session"));
+  render(MonochromeSession, { props: { onfail: vi.fn() } });
+
+  await user.click(await screen.findByRole("button", { name: "Paste session" }));
+  await user.type(screen.getByLabelText("Monochrome session"), "nope");
+  await user.click(screen.getByRole("button", { name: "Save" }));
+
+  expect(await screen.findByText("invalid: monochrome: not a playback session")).toBeTruthy();
+});
+
+test("removes a session", async () => {
+  const user = userEvent.setup();
+  fakeApi.session.mockResolvedValueOnce({ state: "valid", expires }).mockResolvedValue({ state: "none" });
+  render(MonochromeSession, { props: { onfail: vi.fn() } });
+
+  await user.click(await screen.findByRole("button", { name: "Remove" }));
+
+  expect(fakeApi.clearSession).toHaveBeenCalled();
+  expect(await screen.findByText("No Monochrome session. Downloads go to Soulseek.")).toBeTruthy();
+});
+
+test("saves a session handed over by the bookmarklet, once", async () => {
+  const onhandled = vi.fn();
+  fakeApi.saveSession.mockResolvedValue({ state: "valid", expires });
+  render(MonochromeSession, { props: { onfail: vi.fn(), handoff: "1797324819.abc", onhandled } });
+
+  await waitFor(() => expect(onhandled).toHaveBeenCalled());
+  expect(fakeApi.saveSession).toHaveBeenCalledTimes(1);
+  expect(fakeApi.saveSession).toHaveBeenCalledWith("1797324819.abc");
+});
+
+test("copies a bookmarklet that hands the session to this dredge", async () => {
+  const user = userEvent.setup();
+  const writeText = vi.spyOn(navigator.clipboard, "writeText");
+  render(MonochromeSession, { props: { onfail: vi.fn() } });
+
+  await user.click(await screen.findByRole("button", { name: "Copy bookmarklet" }));
+
+  const copied = writeText.mock.calls[0][0];
+  expect(copied.startsWith("javascript:")).toBe(true);
+  expect(copied).toContain(`${location.origin}${location.pathname}#/monochrome-session?s=`);
+  expect(copied).toContain("playback-session");
+  expect(await screen.findByText("Bookmarklet copied.")).toBeTruthy();
+});

@@ -42,11 +42,12 @@ type fake struct {
 	release    func(w http.ResponseWriter, r *http.Request)
 	webBroken  bool
 	apiPrefix  string
+	page       string
 	bundle     string
 }
 
 func newFake(t *testing.T) *fake {
-	f := &fake{t: t, apiPrefix: "/api", bundle: "bundle.js"}
+	f := &fake{t: t, apiPrefix: "/api", page: "page.html", bundle: "bundle.js"}
 	f.search = func(q string) string { return fixture(t, "search_barracuda.json") }
 	mux := http.NewServeMux()
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
@@ -58,10 +59,16 @@ func newFake(t *testing.T) *fake {
 			http.Error(w, "down", http.StatusInternalServerError)
 			return
 		}
-		_, _ = fmt.Fprint(w, fixture(t, "page.html"))
+		_, _ = fmt.Fprint(w, fixture(t, f.page))
 	})
 	mux.HandleFunc("/assets/index-BwwE3IeY.js", func(w http.ResponseWriter, r *http.Request) {
 		_, _ = fmt.Fprint(w, strings.ReplaceAll(fixture(t, f.bundle), "__API__", f.srv.URL+f.apiPrefix))
+	})
+	mux.HandleFunc("/assets/index-CH3xPSv2.js", func(w http.ResponseWriter, r *http.Request) {
+		_, _ = fmt.Fprint(w, fixture(t, "bundle_chunked.js"))
+	})
+	mux.HandleFunc("/assets/theme-qnkYE_ao.js", func(w http.ResponseWriter, r *http.Request) {
+		_, _ = fmt.Fprint(w, strings.ReplaceAll(fixture(t, "theme_chunk.js"), "__API__", f.srv.URL+f.apiPrefix))
 	})
 	mux.HandleFunc("/old/", func(w http.ResponseWriter, r *http.Request) {
 		_, _ = fmt.Fprintf(w, `<html><head><meta http-equiv="refresh" content="0; url=%s/"></head></html>`, f.srv.URL)
@@ -116,6 +123,7 @@ func newFake(t *testing.T) *fake {
 func (f *fake) client() *Client {
 	c := New(f.srv.URL, "", f.srv.Client())
 	c.sleep = func(context.Context, time.Duration) error { return nil }
+	c.fallback = "http://127.0.0.1:1"
 	return c
 }
 
@@ -340,17 +348,27 @@ func TestFailedRediscoveryKeepsTheLastKnownAddress(t *testing.T) {
 	}
 }
 
-func TestDiscoveryFailureWithNothingKnownIsAnError(t *testing.T) {
+func TestDiscoveryFailureWithNothingKnownUsesTheBuiltInAddress(t *testing.T) {
 	f := newFake(t)
 	f.webBroken = true
-	if _, err := f.client().Find(context.Background(), "USSM10009075", "Heart", "Barracuda"); err == nil {
-		t.Fatal("want an error when the API address cannot be found")
+	c := f.client()
+	c.fallback = f.srv.URL + "/api"
+	if _, err := c.Find(context.Background(), "USSM10009075", "Heart", "Barracuda"); err != nil {
+		t.Fatal(err)
 	}
 }
 
 func TestDiscoveryReadsABundleWithAnExtraCatalogDefault(t *testing.T) {
 	f := newFake(t)
 	f.bundle = "bundle_catalog.js"
+	if _, err := f.client().Find(context.Background(), "USSM10009075", "Heart", "Barracuda"); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestDiscoveryFindsTheAPIInAPreloadedChunk(t *testing.T) {
+	f := newFake(t)
+	f.page = "page_chunks.html"
 	if _, err := f.client().Find(context.Background(), "USSM10009075", "Heart", "Barracuda"); err != nil {
 		t.Fatal(err)
 	}
@@ -444,6 +462,39 @@ func TestDownloadNamesAMissingPlaybackSession(t *testing.T) {
 	}
 	if buf.Len() != 0 {
 		t.Errorf("wrote %d bytes without a session", buf.Len())
+	}
+}
+
+func TestDownloadSendsThePlaybackSession(t *testing.T) {
+	f := newFake(t)
+	f.track = func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Query().Get("s") != "1797324819.abc" {
+			w.WriteHeader(http.StatusUnauthorized)
+			_, _ = fmt.Fprint(w, `{"error":"SESSION_REQUIRED"}`)
+			return
+		}
+		_, _ = w.Write(flacBytes)
+	}
+	c := f.client()
+	c.SetSession("1797324819.abc")
+	var buf bytes.Buffer
+	if _, err := c.Download(context.Background(), Track{ID: "1"}, &buf); err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(buf.Bytes(), flacBytes) {
+		t.Errorf("got %d bytes, want the FLAC", buf.Len())
+	}
+}
+
+func TestSessionExpiryIsReadFromTheSession(t *testing.T) {
+	got, err := SessionExpiry("1797324819.8Xoz-sj21K9B.hbQj")
+	if err != nil || !got.Equal(time.Unix(1797324819, 0)) {
+		t.Errorf("SessionExpiry = %v, %v; want %v", got, err, time.Unix(1797324819, 0))
+	}
+	for _, bad := range []string{"", "abc", "abc.def", "1797324819", "-5.abc"} {
+		if _, err := SessionExpiry(bad); err == nil {
+			t.Errorf("SessionExpiry(%q) accepted a malformed session", bad)
+		}
 	}
 }
 

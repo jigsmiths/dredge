@@ -5,41 +5,19 @@ on:
     branches: [main]
   pull_request:
 
+permissions:
+  contents: read
+
 jobs:
-  test:
-    runs-on: ubuntu-latest
+  go:
+    uses: jigsmiths/.github/.github/workflows/go.yml@main
     permissions:
       contents: read
       id-token: write
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-go@v7
-        with:
-          go-version-file: go.mod
-      - uses: golangci/golangci-lint-action@v9
-        with:
-          version: v2.14.0
-      - run: go test -race -coverpkg=./... -coverprofile=coverage.out ./...
-      - uses: codecov/codecov-action@v7
-        with:
-          use_oidc: true
-          files: coverage.out
-          disable_search: true
-          fail_ci_if_error: false
+    with:
+      golangci-lint-version: v2.14.0
+      race: true
+      codecov: true
 
   web:
-    runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: web
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 24
-          cache: npm
-          cache-dependency-path: web/package-lock.json
-      - run: npm ci
-      - run: npm run check
-      - run: npm test
-      - run: npm run build
+    uses: jigsmiths/.github/.github/workflows/frontend.yml@main
