@@ -13,10 +13,12 @@ import (
 	"strings"
 	"time"
 
+	"github.com/jigsmiths/dredge/internal/download"
 	"github.com/jigsmiths/dredge/internal/flacmeta"
 	"github.com/jigsmiths/dredge/internal/library"
 	"github.com/jigsmiths/dredge/internal/match"
 	"github.com/jigsmiths/dredge/internal/mp3meta"
+	"github.com/jigsmiths/dredge/internal/resolve"
 	"github.com/jigsmiths/dredge/internal/slskd"
 	"github.com/jigsmiths/dredge/internal/track"
 )
@@ -331,6 +333,33 @@ func (m *Manager) replaceLossy(ctx context.Context, oldRel, newRel string) {
 	slog.Info("a FLAC replaced an MP3", "mp3", oldRel, "flac", newRel)
 }
 
+func (m *Manager) replacedMP3(ctx context.Context, w Wanted, results []download.Result) {
+	if len(results) != 1 || results[0].Outcome != download.Downloaded || isMP3(results[0].Path) {
+		return
+	}
+	m.replaceLossy(ctx, w.LossyPath, m.deps.Layout.Rel(results[0].Path))
+	if err := m.DeleteWanted(context.WithoutCancel(ctx), w.ID); err != nil {
+		slog.Error("removing a wanted track", "title", w.Title, "err", err)
+	}
+}
+
 func isMP3(path string) bool { return strings.EqualFold(filepath.Ext(path), ".mp3") }
+
+type losslessOnly struct{ resolve.Library }
+
+func (l losslessOnly) ByISRC(ctx context.Context, isrc string) (string, bool, error) {
+	return lossless(l.Library.ByISRC(ctx, isrc))
+}
+
+func (l losslessOnly) ByMeta(ctx context.Context, title string, artists []string) (string, bool, error) {
+	return lossless(l.Library.ByMeta(ctx, title, artists))
+}
+
+func lossless(path string, ok bool, err error) (string, bool, error) {
+	if ok && isMP3(path) {
+		return "", false, err
+	}
+	return path, ok, err
+}
 
 func ms(n int) time.Duration { return (time.Duration(n) * time.Millisecond).Round(time.Second) }

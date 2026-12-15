@@ -74,7 +74,15 @@ func (s *fakeSearch) Search(ctx context.Context, q string, _ int) ([]match.Candi
 			return nil, ctx.Err()
 		}
 	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	return s.results[q], nil
+}
+
+func (s *fakeSearch) stock(q string, cs ...match.Candidate) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.results[q] = cs
 }
 
 type fakeSource struct {

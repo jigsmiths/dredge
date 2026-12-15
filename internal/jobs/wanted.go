@@ -180,6 +180,19 @@ func (s *Store) HoldLossy(ctx context.Context, id int64, path, reason string) er
 	return err
 }
 
+func (s *Store) holdingMP3(ctx context.Context, key string) (Wanted, bool, error) {
+	ws, err := s.ListWanted(ctx)
+	if err != nil {
+		return Wanted{}, false, err
+	}
+	for _, w := range ws {
+		if w.key == key && w.LossyPath != "" {
+			return w, true, nil
+		}
+	}
+	return Wanted{}, false, nil
+}
+
 // GetWanted returns one wanted track. The list stays short, so it is read whole.
 func (s *Store) GetWanted(ctx context.Context, id int64) (Wanted, error) {
 	ws, err := s.ListWanted(ctx)
