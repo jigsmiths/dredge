@@ -93,3 +93,32 @@ test("copies a bookmarklet that hands the session to this dredge", async () => {
   expect(copied).toContain("playback-session");
   expect(await screen.findByText("Bookmarklet copied.")).toBeTruthy();
 });
+
+async function copiedBookmarklet(): Promise<() => void> {
+  const user = userEvent.setup();
+  const writeText = vi.spyOn(navigator.clipboard, "writeText");
+  render(MonochromeSession, { props: { onfail: vi.fn() } });
+  await user.click(await screen.findByRole("button", { name: "Copy bookmarklet" }));
+  const copied: string = writeText.mock.calls[0][0];
+  return new Function(copied.slice("javascript:".length)) as () => void;
+}
+
+test("the bookmarklet says so when monochrome.st has no session yet", async () => {
+  const run = await copiedBookmarklet();
+  const alert = vi.spyOn(window, "alert").mockImplementation(() => {});
+  localStorage.removeItem("playback-session");
+
+  run();
+
+  expect(alert).toHaveBeenCalledWith(expect.stringContaining("Play a track"));
+});
+
+test("the bookmarklet hands over the session it finds", async () => {
+  const run = await copiedBookmarklet();
+  localStorage.setItem("playback-session", JSON.stringify({ session: "1797324819.a b", expires: 1797324819 }));
+
+  run();
+
+  expect(location.hash).toBe("#/monochrome-session?s=1797324819.a%20b");
+  localStorage.removeItem("playback-session");
+});
