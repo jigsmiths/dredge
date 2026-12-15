@@ -4,6 +4,8 @@ import (
 	"context"
 	"testing"
 	"time"
+
+	"github.com/jigsmiths/dredge/internal/monochrome"
 )
 
 const testSoulseekQueue = 10
@@ -51,6 +53,25 @@ func TestNoMoreSoulseekJobsAreQueuedWhileTheQueueIsFull(t *testing.T) {
 	}
 	if n := len(queued()); n != testSoulseekQueue {
 		t.Errorf("queued = %d, want %d", n, testSoulseekQueue)
+	}
+}
+
+func TestAPlaylistSendingMoreTracksToSoulseekThanTheQueueHoldsStillFinishes(t *testing.T) {
+	r := newRig(t)
+	s := &fakeSoulseek{t: t, ms: 200000}
+	r.m.deps.Soulseek = s
+	r.m.deps.SoulseekQueue = 1
+	r.src.stocked["ISRC2"] = true
+	r.src.failFor = map[string]error{"ISRC1": monochrome.ErrSessionRequired, "ISRC2": monochrome.ErrSessionRequired}
+	r.start()
+
+	r.waitFor(r.submit(plID).ID, Done, Partial)
+	deadline := time.Now().Add(5 * time.Second)
+	for s.fetched() < 3 {
+		if time.Now().After(deadline) {
+			t.Fatalf("Soulseek was asked for %d tracks, want all 3", s.fetched())
+		}
+		time.Sleep(10 * time.Millisecond)
 	}
 }
 
