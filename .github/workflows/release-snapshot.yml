@@ -1,0 +1,14 @@
+name: Release snapshot
+
+on:
+  pull_request:
+    branches: ["main"]
+
+permissions:
+  contents: read
+
+jobs:
+  snapshot:
+    uses: jigsmiths/.github/.github/workflows/go-release.yml@main
+    with:
+      snapshot: true
