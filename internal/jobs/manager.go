@@ -84,6 +84,40 @@ type Manager struct {
 	checking       bool
 	checkingForced bool
 	forceAgain     bool
+
+	feedMu   sync.Mutex
+	feed     []Wanted
+	feedWake chan struct{}
+}
+
+func (m *Manager) queueSoulseekLater(ws []Wanted) {
+	m.feedMu.Lock()
+	m.feed = append(m.feed, ws...)
+	m.feedMu.Unlock()
+	select {
+	case m.feedWake <- struct{}{}:
+	default:
+	}
+}
+
+func (m *Manager) runSoulseekFeed(ctx context.Context) {
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-m.feedWake:
+		}
+		m.feedMu.Lock()
+		ws := m.feed
+		m.feed = nil
+		m.feedMu.Unlock()
+		for _, w := range ws {
+			if ctx.Err() != nil {
+				return
+			}
+			m.queueSoulseek(ctx, w)
+		}
+	}
 }
 
 // startCheck runs a wanted check beside the job loop, one at a time. A forced
@@ -159,7 +193,7 @@ func NewManager(s *Store, d Deps) *Manager {
 	}
 	return &Manager{
 		Store: s, deps: d, running: map[int64]*running{},
-		wake: make(chan struct{}, 1), recheck: make(chan struct{}, 1), now: time.Now,
+		wake: make(chan struct{}, 1), recheck: make(chan struct{}, 1), feedWake: make(chan struct{}, 1), now: time.Now,
 	}
 }
 
@@ -330,6 +364,11 @@ func (m *Manager) Run(ctx context.Context) error {
 	var wg sync.WaitGroup
 	defer wg.Wait()
 	m.startCheck(ctx, false, &wg)
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		m.runSoulseekFeed(ctx)
+	}()
 	slots := make(chan struct{}, m.deps.Jobs)
 	freeSlotAndWake := func() {
 		<-slots
@@ -722,11 +761,13 @@ func (m *Manager) addWanted(ctx context.Context, items []resolve.Item, results [
 		slog.Error("listing wanted tracks for Soulseek", "err", err)
 		return
 	}
+	var feed []Wanted
 	for _, w := range ws {
 		if toSoulseek[w.key] {
-			m.queueSoulseek(ctx, w)
+			feed = append(feed, w)
 		}
 	}
+	m.queueSoulseekLater(feed)
 }
 
 func (m *Manager) record(ctx context.Context, j Job, items []resolve.Item, results []download.Result, fromLink bool) {
