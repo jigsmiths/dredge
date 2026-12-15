@@ -1,5 +1,5 @@
 import { vi } from "vitest";
-import type { Job, JobDetail, RecConfig, RecStatus } from "../api";
+import type { Job, JobDetail, RecConfig, RecStatus, SessionStatus } from "../api";
 
 export const fakeApi = {
   list: vi.fn<() => Promise<Job[]>>(),
@@ -23,6 +23,9 @@ export const fakeApi = {
   saveWantSettings: vi.fn(),
   saveRecUser: vi.fn(),
   removeRecUser: vi.fn(),
+  session: vi.fn<() => Promise<SessionStatus>>(),
+  saveSession: vi.fn<(s: string) => Promise<SessionStatus>>(),
+  clearSession: vi.fn(),
 };
 
 export const doneJob: JobDetail = {
@@ -67,5 +70,6 @@ export function reset() {
   fakeApi.recs.mockImplementation(async () => recConfig());
   fakeApi.recStatus.mockImplementation(async () => recStatus());
   fakeApi.wantSettings.mockImplementation(async () => ({ scheduled: true, check_interval: "24h0m0s" }));
+  fakeApi.session.mockResolvedValue({ state: "none" });
   vi.stubGlobal("fetch", vi.fn(async () => ({ json: async () => ({ version: "dev" }) })));
 }

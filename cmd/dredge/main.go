@@ -15,6 +15,7 @@ import (
 	"github.com/jigsmiths/dredge/internal/config"
 	"github.com/jigsmiths/dredge/internal/db"
 	"github.com/jigsmiths/dredge/internal/download"
+	"github.com/jigsmiths/dredge/internal/jobs"
 	"github.com/jigsmiths/dredge/internal/library"
 	"github.com/jigsmiths/dredge/internal/listenbrainz"
 	"github.com/jigsmiths/dredge/internal/monochrome"
@@ -58,6 +59,7 @@ type deps struct {
 	search       resolve.Searcher
 	details      resolve.Detailer
 	source       download.Source
+	session      jobs.SessionHolder
 	index        *library.Index
 	conn         *sql.DB
 	close        func()
@@ -91,6 +93,7 @@ func openReal(cfg *config.Config) (*deps, error) {
 		search:       mono,
 		details:      mono,
 		source:       mono,
+		session:      mono,
 		index:        library.NewIndex(conn),
 		conn:         conn,
 		close:        func() { _ = conn.Close() },

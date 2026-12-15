@@ -72,6 +72,37 @@ type Client struct {
 	mu      sync.Mutex
 	api     string
 	checked time.Time
+
+	sessionMu sync.Mutex
+	session   string
+	held      bool
+}
+
+func (c *Client) SetSession(s string) {
+	c.sessionMu.Lock()
+	defer c.sessionMu.Unlock()
+	c.session, c.held = s, true
+}
+
+func (c *Client) ClearSession() {
+	c.sessionMu.Lock()
+	defer c.sessionMu.Unlock()
+	c.session, c.held = "", false
+}
+
+func (c *Client) playbackSession() (string, bool) {
+	c.sessionMu.Lock()
+	defer c.sessionMu.Unlock()
+	return c.session, c.held
+}
+
+func SessionExpiry(s string) (time.Time, error) {
+	head, rest, ok := strings.Cut(s, ".")
+	secs, err := strconv.ParseInt(head, 10, 64)
+	if !ok || rest == "" || err != nil || secs <= 0 {
+		return time.Time{}, errors.New("monochrome: not a playback session")
+	}
+	return time.Unix(secs, 0), nil
 }
 
 // New takes the web client URL and an optional fixed API address, which skips
@@ -462,6 +493,9 @@ func (c *Client) Download(ctx context.Context, t Track, w io.Writer) (int64, err
 	ctx, cancel := context.WithCancelCause(ctx)
 	defer cancel(nil)
 	u := base + "/track/" + url.PathEscape(t.ID)
+	if s, ok := c.playbackSession(); ok {
+		u += "?" + url.Values{"s": {s}}.Encode()
+	}
 	resp, err := c.open(ctx, u, 0)
 	if err != nil {
 		return 0, err
