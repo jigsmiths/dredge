@@ -161,3 +161,17 @@ test("the bookmarklet hands nothing over when its prompt is cancelled", async ()
   expect(location.hash).toBe("");
   localStorage.removeItem("playback-session");
 });
+
+test("the bookmarklet drops the session for a new one when its prompt comes back empty", async () => {
+  const run = await copiedBookmarklet();
+  localStorage.setItem("playback-session", JSON.stringify({ session: "1797324819.abc", expires: 1797324819 }));
+  vi.spyOn(window, "prompt").mockReturnValue("");
+  const alert = vi.spyOn(window, "alert").mockImplementation(() => {});
+  location.hash = "";
+
+  run();
+
+  expect(localStorage.getItem("playback-session")).toBeNull();
+  expect(alert).toHaveBeenCalledWith(expect.stringContaining("click this bookmark again"));
+  expect(location.hash).toBe("");
+});
