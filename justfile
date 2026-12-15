@@ -50,7 +50,7 @@ install: build
 
 test:
     @echo "Running tests..."
-    @go test -race ./...
+    @go test -race -timeout 3m ./...
 
 test-verbose:
     @echo "Running tests (verbose)..."

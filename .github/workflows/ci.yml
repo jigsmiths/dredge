@@ -18,6 +18,7 @@ jobs:
       golangci-lint-version: v2.14.0
       race: true
       codecov: true
+      test-timeout: 3m
 
   web:
     uses: jigsmiths/.github/.github/workflows/frontend.yml@main
