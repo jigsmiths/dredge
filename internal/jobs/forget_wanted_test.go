@@ -44,7 +44,7 @@ func TestWantedRecommendationsNoCurrentPlaylistWaitsForAreForgotten(t *testing.T
 		"Recommended Then Asked": {Recommendation, Requested},
 	} {
 		for _, o := range origins {
-			if err := s.addWanted(ctx, song(title), "no match", o, false); err != nil {
+			if err := s.addWanted(ctx, song(title), "no match", o, CatalogueMissing); err != nil {
 				t.Fatal(err)
 			}
 		}
@@ -74,7 +74,7 @@ func TestNothingIsForgottenWhileARecommendationJobHasNotRecordedItsTracks(t *tes
 	ctx := context.Background()
 	s := newRig(t).m.Store
 	arriving := track.Track{Title: "Of The Running Job", Artists: []string{"Artist"}}
-	if err := s.addWanted(ctx, arriving, "no match", Recommendation, false); err != nil {
+	if err := s.addWanted(ctx, arriving, "no match", Recommendation, CatalogueMissing); err != nil {
 		t.Fatal(err)
 	}
 	j, _, err := s.Create(ctx, current, Recommendation, nil)
@@ -103,7 +103,7 @@ func TestWithNoCurrentPlaylistEveryWantedRecommendationIsForgotten(t *testing.T)
 	ctx := context.Background()
 	s := newRig(t).m.Store
 	for title, o := range map[string]Origin{"Recommended": Recommendation, "Asked": Requested} {
-		if err := s.addWanted(ctx, track.Track{Title: title, Artists: []string{"Artist"}}, "no match", o, false); err != nil {
+		if err := s.addWanted(ctx, track.Track{Title: title, Artists: []string{"Artist"}}, "no match", o, CatalogueMissing); err != nil {
 			t.Fatal(err)
 		}
 	}

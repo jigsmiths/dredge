@@ -75,7 +75,7 @@ func TestAJobKeepsATrackTheCatalogueOnlyHasAsAAC(t *testing.T) {
 	r.start()
 	r.waitFor(r.submit(plID2).ID, Done, Partial)
 
-	if w, ok := r.wanted()["Barracuda"]; !ok || !w.LossyInCatalogue {
+	if w, ok := r.wanted()["Barracuda"]; !ok || w.Catalogue != CatalogueLossy {
 		t.Errorf("wanted = %+v, want Barracuda kept as lossy in the catalogue", r.wanted())
 	}
 }

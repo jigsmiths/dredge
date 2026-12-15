@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"testing"
 	"time"
+
+	"github.com/jigsmiths/dredge/internal/monochrome"
 )
 
 const (
@@ -107,6 +109,22 @@ func TestAnMP3IsReplacedFromTheCatalogueWhileTheSessionIsValid(t *testing.T) {
 	if s.fetched() != 1 {
 		t.Errorf("Soulseek was asked %d times, want only for the MP3", s.fetched())
 	}
+}
+
+func TestAnMP3TheCatalogueOnlyHasAsAACIsNotTriedThereAgain(t *testing.T) {
+	r, _ := mp3Held(t)
+	r.src.mu.Lock()
+	r.src.failFor = map[string]error{stopTheWedding.ISRC: monochrome.ErrLossyOnly}
+	r.src.mu.Unlock()
+
+	if err := r.m.SaveSession(context.Background(), sessionFor(time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	r.waitForJobs(2)
+	r.waitWanted("marked lossy", func(ws map[string]Wanted) bool {
+		w, ok := ws[stopTheWedding.Title]
+		return ok && w.Catalogue == CatalogueLossy && w.LossyPath != ""
+	})
 }
 
 func TestAnMP3StaysWithSoulseekWithoutASession(t *testing.T) {

@@ -334,6 +334,12 @@ func (m *Manager) replaceLossy(ctx context.Context, oldRel, newRel string) {
 }
 
 func (m *Manager) replacedMP3(ctx context.Context, w Wanted, results []download.Result) {
+	if len(results) == 1 && results[0].Outcome == download.LossyOnly {
+		if err := m.SetCatalogue(context.WithoutCancel(ctx), w.ID, CatalogueLossy); err != nil {
+			slog.Error("marking a wanted track lossy in the catalogue", "title", w.Title, "err", err)
+		}
+		return
+	}
 	if len(results) != 1 || results[0].Outcome != download.Downloaded || isMP3(results[0].Path) {
 		return
 	}
