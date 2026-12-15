@@ -1,6 +1,10 @@
 name: Release
 
 on:
+  workflow_run: # after CI passed on main
+    workflows: ["CI"]
+    types: [completed]
+    branches: ["main"]
   workflow_dispatch:
     inputs:
       mode:
@@ -15,7 +19,10 @@ permissions:
 
 jobs:
   release:
-    if: github.ref == 'refs/heads/main'
+    if: >-
+      github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push'))
     uses: jigsmiths/.github/.github/workflows/go-release.yml@main
     with:
-      mode: ${{ inputs.mode }}
+      mode: ${{ inputs.mode || 'next' }}
+      ref: ${{ github.event.workflow_run.head_sha }}
