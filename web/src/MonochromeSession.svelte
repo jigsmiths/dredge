@@ -109,8 +109,16 @@
       <Button onclick={copy}>Copy bookmarklet</Button>
       {#if status.state !== "none"}<Button onclick={remove}>Remove</Button>{/if}
     </div>
-    <p class="muted">
-      Or drag <a href={bookmarklet} onclick={(e) => e.preventDefault()}>Send session to dredge</a> to your bookmarks bar.
+    <p class="muted unselectable">
+      Or drag
+      <a
+        class="drag"
+        draggable="true"
+        href={bookmarklet}
+        onclick={(e) => e.preventDefault()}
+        onselectstart={(e) => e.preventDefault()}>Send session to dredge</a
+      >
+      to your bookmarks bar.
     </p>
     {#if note}<p class="muted" role="status">{note}</p>{/if}
     {#if pasting}
@@ -135,5 +143,18 @@
 <style>
   .session {
     margin-bottom: 1rem;
+  }
+  .drag {
+    display: inline-block;
+    padding: 0 0.5rem;
+    border: 1px solid var(--ui-border);
+    border-radius: var(--ui-radius);
+    background: var(--surface);
+    cursor: grab;
+    text-decoration: none;
+  }
+  .unselectable {
+    user-select: none;
+    -webkit-user-select: none;
   }
 </style>
