@@ -106,6 +106,7 @@ func serve(ctx context.Context, e *env) error {
 			Jobs:    mgr,
 			Recs:    rec,
 			Search:  d.search,
+			Lyrics:  d.lyrics,
 			APIKey:  cfg.APIKey,
 			Version: version,
 			Scan:    func(ctx context.Context) (library.ScanStats, error) { return d.index.Scan(ctx, layout) },

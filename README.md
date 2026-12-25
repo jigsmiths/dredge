@@ -48,6 +48,7 @@ Run `dredge` with no command to see every command and flag.
 | `DREDGE_SOULSEEK_QUEUE` | `10` | Soulseek jobs queued at once; a wanted check queues the next as one finishes |
 | `DREDGE_NAVIDROME_URL` | unset | Navidrome address, for recommendations |
 | `DREDGE_SECRET_KEY` | unset | any long random text; encrypts the stored Navidrome passwords |
+| `DREDGE_GENIUS_TOKEN` | unset | Genius client access token, for searching by lyrics |
 | `PYROSCOPE_SERVER_ADDRESS` | unset | send profiles from `serve` to Pyroscope |
 
 Without `DREDGE_API_KEY` every `/api` route is open, so keep dredge on a private network.

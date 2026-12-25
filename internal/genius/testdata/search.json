@@ -1,0 +1,11 @@
+{
+  "meta": {"status": 200},
+  "response": {
+    "hits": [
+      {"type": "song", "result": {"id": 1, "title": "Bohemian Rhapsody", "primary_artist": {"name": "Queen"}}},
+      {"type": "article", "result": {"id": 9, "title": "Not a song"}},
+      {"type": "song", "result": {"id": 2, "title": "Bohemian Rhapsody (Live)", "primary_artist": {"name": "Queen"}}},
+      {"type": "song", "result": {"id": 3, "title": "Is This the Real Life", "primary_artist": {"name": "Some Cover Band"}}}
+    ]
+  }
+}

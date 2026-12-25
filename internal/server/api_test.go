@@ -14,6 +14,7 @@ import (
 	"github.com/jigsmiths/dredge/internal/db"
 	"github.com/jigsmiths/dredge/internal/jobs"
 	"github.com/jigsmiths/dredge/internal/library"
+	"github.com/jigsmiths/dredge/internal/resolve"
 )
 
 const plink = "https://open.spotify.com/playlist/37i9dQZF1DWXRqgorJj26U"
@@ -28,7 +29,7 @@ func newServer(t *testing.T, key string) http.Handler {
 	t.Cleanup(func() { _ = conn.Close() })
 	m := jobs.NewManager(jobs.NewStore(conn), jobs.Deps{})
 	return New(Options{
-		Jobs: m, APIKey: key, Search: fakeSearch{}, Version: "1.2.3",
+		Jobs: m, APIKey: key, Search: fakeSearch{}, Lyrics: resolve.LyricsOff{}, Version: "1.2.3",
 		Scan: func(context.Context) (library.ScanStats, error) { return library.ScanStats{Files: 7, Indexed: 2}, nil },
 	})
 }

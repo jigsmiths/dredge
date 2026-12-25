@@ -1,10 +1,12 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"strings"
 	"testing"
 
+	"github.com/jigsmiths/dredge/internal/genius"
 	"github.com/jigsmiths/dredge/internal/match"
 )
 
@@ -78,6 +80,35 @@ func TestSearchGetRejectsANumberOutsideTheList(t *testing.T) {
 	var ue usageError
 	if !errors.As(err, &ue) {
 		t.Errorf("err = %v, want a usage error", err)
+	}
+}
+
+type fakeLyrics []genius.Song
+
+func (f fakeLyrics) Find(context.Context, string, int) ([]genius.Song, error) { return f, nil }
+
+func TestSearchByLyricsListsTheSongsAndDownloadsThePick(t *testing.T) {
+	r := newRig(t)
+	r.lyrics = fakeLyrics{{Title: "barracuda", Artist: "Heart"}}
+	if err := r.run("search", "--lyrics", "you", "lying", "so", "low"); err != nil {
+		t.Fatal(err)
+	}
+	if out := r.out.String(); !strings.Contains(out, "1  Heart - Barracuda") || !strings.Contains(out, `via "Heart - barracuda"`) {
+		t.Errorf("output:\n%s", out)
+	}
+	if err := r.run("search", "--lyrics", "you lying so low", "--get", "1"); err != nil {
+		t.Fatalf("%v\n%s", err, r.out.String())
+	}
+	if !r.exists("Singles/Heart/Barracuda.flac") {
+		t.Errorf("not downloaded:\n%s", r.out.String())
+	}
+}
+
+func TestSearchByLyricsNeedsAToken(t *testing.T) {
+	r := newRig(t)
+	err := r.run("search", "--lyrics", "x")
+	if err == nil || !strings.Contains(err.Error(), "DREDGE_GENIUS_TOKEN") {
+		t.Errorf("err = %v, want it to name DREDGE_GENIUS_TOKEN", err)
 	}
 }
 

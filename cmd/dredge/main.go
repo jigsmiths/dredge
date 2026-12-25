@@ -15,6 +15,7 @@ import (
 	"github.com/jigsmiths/dredge/internal/config"
 	"github.com/jigsmiths/dredge/internal/db"
 	"github.com/jigsmiths/dredge/internal/download"
+	"github.com/jigsmiths/dredge/internal/genius"
 	"github.com/jigsmiths/dredge/internal/jobs"
 	"github.com/jigsmiths/dredge/internal/library"
 	"github.com/jigsmiths/dredge/internal/listenbrainz"
@@ -31,7 +32,7 @@ const usage = `usage: dredge <command> [flags]
 
   resolve <link>          list what is in the library and what is needed
   get <link>              download what is needed
-  search <words>          find a track by name; --get N downloads result N
+  search <words>          find a track by name, or by lyrics with --lyrics; --get N downloads result N
   scan                    index the music library
   serve                   run the HTTP server
   version
@@ -45,6 +46,7 @@ flags (resolve, get, scan):
   --db PATH           index database (env DB_PATH)
   --attempts N        get: tries per track before giving up (default 3)
   --get N             search: download result N
+  --lyrics            search: match the words against lyrics (env DREDGE_GENIUS_TOKEN)
   --no-scan           resolve and get: do not refresh the index first`
 
 type fetcher interface {
@@ -58,6 +60,7 @@ type deps struct {
 	listeners    recs.ListenBrainz
 	search       resolve.Searcher
 	details      resolve.Detailer
+	lyrics       resolve.LyricFinder
 	source       download.Source
 	session      jobs.SessionHolder
 	index        *library.Index
@@ -86,7 +89,12 @@ func openReal(cfg *config.Config) (*deps, error) {
 	}
 	mono := monochrome.New("", "", nil)
 	lb := listenbrainz.New("", nil)
+	var lyrics resolve.LyricFinder = resolve.LyricsOff{}
+	if cfg.GeniusToken != "" {
+		lyrics = genius.New("", cfg.GeniusToken, nil)
+	}
 	return &deps{
+		lyrics:       lyrics,
 		spotify:      spotify.New("", "", nil),
 		listenbrainz: lb,
 		listeners:    lb,

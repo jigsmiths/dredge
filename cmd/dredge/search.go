@@ -30,17 +30,21 @@ func searchCommand(ctx context.Context, e *env, args []string) error {
 	}
 	defer d.close()
 
-	cands, err := d.search.Search(ctx, q, searchLimit)
+	hits, err := find(ctx, d, q, o.lyrics)
 	if err != nil {
 		return err
 	}
-	hits := match.Distinct(cands)
 	if len(hits) == 0 {
 		say(e.out, "no downloadable matches\n")
 		return nil
 	}
-	for i, c := range hits {
-		say(e.out, "%2d  %s - %s  (%s)  [%s]\n", i+1, strings.Join(c.Artists, ", "), c.Title, clock(c.DurationMS), c.ISRC)
+	for i, h := range hits {
+		c := h.Candidate
+		say(e.out, "%2d  %s - %s  (%s)  [%s]", i+1, strings.Join(c.Artists, ", "), c.Title, clock(c.DurationMS), c.ISRC)
+		if h.Via != "" {
+			say(e.out, "  via %q", h.Via)
+		}
+		say(e.out, "\n")
 	}
 	if o.pick == 0 {
 		say(e.out, "download one with the same words and --get N\n")
@@ -58,7 +62,7 @@ func searchCommand(ctx context.Context, e *env, args []string) error {
 			return err
 		}
 	}
-	c := hits[o.pick-1]
+	c := hits[o.pick-1].Candidate
 	t := track.Track{Title: c.Title, Artists: c.Artists, ISRC: c.ISRC, DurationMS: c.DurationMS}
 	t, err = resolve.Enrich(ctx, t, d.details)
 	if err != nil {
@@ -74,6 +78,21 @@ func searchCommand(ctx context.Context, e *env, args []string) error {
 	}
 	s.list(e)
 	return s.get(ctx, e)
+}
+
+func find(ctx context.Context, d *deps, q string, byLyrics bool) ([]resolve.LyricHit, error) {
+	if byLyrics {
+		return resolve.ByLyrics(ctx, d.lyrics, d.search, q)
+	}
+	cands, err := d.search.Search(ctx, q, searchLimit)
+	if err != nil {
+		return nil, err
+	}
+	var out []resolve.LyricHit
+	for _, c := range match.Distinct(cands) {
+		out = append(out, resolve.LyricHit{Candidate: c})
+	}
+	return out, nil
 }
 
 func clock(ms int) string { return fmt.Sprintf("%d:%02d", ms/60000, ms/1000%60) }
