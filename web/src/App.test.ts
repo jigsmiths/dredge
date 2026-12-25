@@ -78,6 +78,10 @@ describe("search", () => {
 });
 
 describe("version link", () => {
+  beforeEach(() => {
+    location.hash = "#/settings";
+  });
+
   const serve = (version: string) =>
     vi.stubGlobal("fetch", vi.fn(async () => ({ json: async () => ({ version }) })));
 
@@ -105,8 +109,44 @@ test("the Recommendations tab moves to its page", async () => {
   expect(screen.getByRole("tab", { name: "Downloads" }).getAttribute("aria-selected")).toBe("true");
   await user.click(tab);
   expect(location.hash).toBe("#/recs");
-  expect(await screen.findByRole("heading", { name: "Users" })).toBeTruthy();
+  expect(await screen.findByRole("heading", { name: "Recommendations" })).toBeTruthy();
   expect(tab.getAttribute("aria-selected")).toBe("true");
+});
+
+describe("the Wanted tab", () => {
+  const wanted = [{ id: 1, title: "Orbiter", artists: ["Noah Kahan"], added_at: "2026-12-01T10:00:00Z" }];
+
+  test("counts the wanted tracks and lists them on their own page", async () => {
+    fakeApi.wanted.mockResolvedValue(wanted);
+    const user = userEvent.setup();
+    render(App);
+
+    const tab = await screen.findByRole("tab", { name: "Wanted 1" });
+    expect(screen.queryByText("Orbiter")).toBeNull();
+    await user.click(tab);
+    expect(location.hash).toBe("#/wanted");
+    expect(await screen.findByText("Orbiter")).toBeTruthy();
+  });
+
+  test("shows why a track could not be removed", async () => {
+    fakeApi.wanted.mockResolvedValue(wanted);
+    fakeApi.unwant.mockRejectedValue(new Error("internal error"));
+    location.hash = "#/wanted";
+    const user = userEvent.setup();
+    render(App);
+
+    await user.click(await screen.findByRole("button", { name: "Remove" }));
+    expect(await screen.findByText("internal error")).toBeTruthy();
+  });
+});
+
+test("the Settings tab moves to its page", async () => {
+  const user = userEvent.setup();
+  render(App);
+
+  await user.click(await screen.findByRole("tab", { name: "Settings" }));
+  expect(location.hash).toBe("#/settings");
+  expect(await screen.findByRole("heading", { name: "This browser" })).toBeTruthy();
 });
 
 describe("API key", () => {
@@ -147,16 +187,89 @@ describe("API key", () => {
     expect(screen.queryByText("That key was not accepted.")).toBeNull();
   });
 
-  test("Change key opens the form, and saving goes back to the app", async () => {
+  test("unlocking saves the trimmed key and opens the app", async () => {
     const user = userEvent.setup();
+    fakeApi.list.mockRejectedValueOnce(new Unauthorized("API key needed"));
     render(App);
 
-    await user.click(await screen.findByRole("button", { name: "Change key" }));
-    await user.type(screen.getByLabelText("API key"), " new ");
-    await user.click(screen.getByRole("button", { name: "Save" }));
+    await user.type(await screen.findByLabelText("API key"), " new ");
+    await user.click(screen.getByRole("button", { name: "Unlock" }));
 
     expect(localStorage.getItem("dredge-api-key")).toBe("new");
     expect(await screen.findByRole("textbox", { name: "Song or link" })).toBeTruthy();
+  });
+
+  test("the form gives password managers a name to save the key under", async () => {
+    refuse();
+    render(App);
+
+    const key = await screen.findByLabelText("API key");
+    expect(key.getAttribute("autocomplete")).toBe("current-password");
+    const name = key.closest("form")!.querySelector('input[autocomplete="username"]');
+    expect(name).toHaveProperty("value", "dredge");
+  });
+
+  test("a link from another device unlocks this browser and leaves the address", async () => {
+    location.hash = "#/key?k=a%2Bb%20c";
+    fakeApi.list.mockImplementation(async () => {
+      if (localStorage.getItem("dredge-api-key") !== "a+b c") throw new Unauthorized("API key needed");
+      return [];
+    });
+    render(App);
+
+    expect(await screen.findByRole("textbox", { name: "Song or link" })).toBeTruthy();
+    expect(location.hash).toBe("#/");
+  });
+
+  test("a link opened while dredge is already open unlocks it too", async () => {
+    fakeApi.list.mockRejectedValueOnce(new Unauthorized("API key needed"));
+    render(App);
+    await screen.findByLabelText("API key");
+
+    location.hash = "#/key?k=fresh";
+    expect(await screen.findByRole("textbox", { name: "Song or link" })).toBeTruthy();
+    expect(localStorage.getItem("dredge-api-key")).toBe("fresh");
+  });
+
+  test("a broken link is ignored", async () => {
+    localStorage.setItem("dredge-api-key", "kept");
+    location.hash = "#/key?k=%E0%A4%A";
+    render(App);
+
+    expect(await screen.findByRole("textbox", { name: "Song or link" })).toBeTruthy();
+    expect(localStorage.getItem("dredge-api-key")).toBe("kept");
+  });
+});
+
+describe("the session in the header", () => {
+  test("shows how long it lasts and opens the renewal", async () => {
+    const expires = new Date(Date.now() + 9.5 * 3_600_000).toISOString();
+    fakeApi.session.mockResolvedValue({ state: "valid", expires });
+    const user = userEvent.setup();
+    render(App);
+
+    await user.click(await screen.findByRole("button", { name: "Monochrome: 9 h left" }));
+    expect(await screen.findByRole("dialog", { name: "Renew the Monochrome session" })).toBeTruthy();
+  });
+
+  test("says when there is none", async () => {
+    render(App);
+    expect(await screen.findByRole("button", { name: "No Monochrome session" })).toBeTruthy();
+  });
+
+  test("notices an expiry without a reload", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const expires = new Date(Date.now() + 60_000).toISOString();
+      fakeApi.session.mockResolvedValueOnce({ state: "valid", expires });
+      fakeApi.session.mockResolvedValue({ state: "expired", expires: new Date(Date.now() - 1000).toISOString() });
+      render(App);
+      await screen.findByRole("button", { name: /Monochrome: / });
+      await vi.advanceTimersByTimeAsync(3100);
+      expect(await screen.findByText(/The Monochrome session expired/)).toBeTruthy();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 
@@ -214,7 +327,7 @@ describe("Monochrome session handoff", () => {
 
     await user.type(await screen.findByLabelText("API key"), "k");
     expect(fakeApi.saveSession).not.toHaveBeenCalled();
-    await user.click(screen.getByRole("button", { name: "Save" }));
+    await user.click(screen.getByRole("button", { name: "Unlock" }));
 
     await waitFor(() => expect(fakeApi.saveSession).toHaveBeenCalledWith("1797324819.abc"));
   });

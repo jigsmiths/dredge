@@ -1,3 +1,5 @@
+import "@fontsource-variable/archivo/wdth.css";
+import "@fontsource-variable/archivo/wdth-italic.css";
 import "@ui-sdk/core/web.css";
 import "./app.css";
 import { mount } from "svelte";

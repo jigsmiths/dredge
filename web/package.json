@@ -23,7 +23,9 @@
     "vitest": "^5.1.2"
   },
   "dependencies": {
+    "@fontsource-variable/archivo": "^5.3.1",
     "@ui-sdk/core": "^0.1.0-beta.25",
-    "@ui-sdk/svelte": "^0.1.0-beta.25"
+    "@ui-sdk/svelte": "^0.1.0-beta.25",
+    "uqr": "^0.1.3"
   }
 }
