@@ -1,6 +1,6 @@
 <script lang="ts">
   import { untrack } from "svelte";
-  import { api, active, size, type JobDetail, type LogEvent, type Track } from "./api";
+  import { api, active, isProblem, size, type JobDetail, type LogEvent, type Track } from "./api";
   import { confirm } from "@ui-sdk/svelte/alert-dialog";
   import { Button } from "@ui-sdk/svelte/button";
   import { Progress, ProgressIndicator, ProgressTrack, ProgressValue } from "@ui-sdk/svelte/progress";
@@ -11,7 +11,9 @@
     ScrollAreaThumb,
     ScrollAreaViewport,
   } from "@ui-sdk/svelte/scroll-area";
+  import DepthProfile from "./DepthProfile.svelte";
   import Loading from "./Loading.svelte";
+  import ProfileKey from "./ProfileKey.svelte";
 
   let { id }: { id: number } = $props();
 
@@ -102,143 +104,182 @@
   };
 </script>
 
-<p class="back"><a href="#/">&larr; All jobs</a></p>
-
-{#if job}
-  <h1>{job.name || job.url}</h1>
-  <p class="muted">
-    {job.kind} · <span class="chip {job.status}">{job.status}</span>
-    {#if job.total}· {job.total} tracks{/if}
-    {#if job.kind === "playlist" && job.total}· {job.tracks.filter(inList).length} of {job.total} in the playlist{/if}
-  </p>
-  {#if job.kind === "playlist" && job.url.startsWith("http")}
-    <p class="muted">Navidrome imports this playlist from its playlist file in the library, after its next scan.</p>
-  {/if}
-  <p class="muted">
-    queued {when(job.created_at)}
-    {#if job.started_at}· started {when(job.started_at)}{/if}
-    {#if job.finished_at}· finished {when(job.finished_at)}{/if}
-    {#if job.started_at}· {job.finished_at ? "took" : "running for"} {elapsed(job)}{/if}
-  </p>
-  {#if job.error}<p class="error">{job.error}</p>{/if}
-
-  <div class="actions">
-    {#if active(job)}
-      <Button onclick={() => act(api.cancel)}>Cancel</Button>
-    {:else}
-      <Button data-variant="solid" onclick={() => act(api.retry)}>Retry</Button>
-    {/if}
-    {#if job.url.startsWith("http")}
-      <Button onclick={copyLink}>{copied ? "Copied" : "Copy link"}</Button>
-    {/if}
-    {#if !active(job)}
-      <Button data-variant="destructive" onclick={remove}>Remove from history</Button>
-    {/if}
+<div class="band">
+  <div class="page head">
+    <p><a href="#/">All jobs</a></p>
+    {#if job}<h1>{job.name || job.url}</h1>{/if}
   </div>
-
-  {@const now = by(job.tracks, "downloading")}
-  {@const next = by(job.tracks, "pending")}
-  {@const bad = by(job.tracks, "failed", "not_stocked", "lossy_only", "no_match", "ambiguous").filter((t) => !t.found_later)}
-  {@const ok = job.tracks.filter(inList)}
-
-  {#if job.status === "resolving"}
-    <Loading label="Looking up the tracks and checking the library" />
-  {/if}
-
-  {#if now.length}
-    <h2>Downloading ({now.length})</h2>
-    {#each now as t (t.pos)}
-      <div class="t" data-track>
-        <span>{t.title}</span>
-        <span class="muted">{who(t)}</span>
-        <span class="bar">
-          {#if t.bytes_total}
-            <Progress
-              value={t.bytes_done ?? 0}
-              max={t.bytes_total}
-              format={{ style: "percent" }}
-              aria-label={`Downloading ${t.title}`}
-            >
-              <ProgressTrack><ProgressIndicator /></ProgressTrack>
-              <ProgressValue class="muted" />
-            </Progress>
-          {:else if t.bytes_done}
-            <span class="muted">{size(t.bytes_done)}</span>
-          {:else if latest(t)}
-            {@const e = latest(t)!}
-            <span class:error={e.problem} class:muted={!e.problem} title={e.msg}>{e.msg}</span>
-          {/if}
-        </span>
-      </div>
-    {/each}
-  {/if}
-
-  {#if next.length}
-    <h2>Still to do ({next.length})</h2>
-    {#each next as t (t.pos)}
-      <div class="t"><span>{t.title}</span><span class="muted">{who(t)}</span></div>
-    {/each}
-  {/if}
-
-  {#if bad.length}
-    <h2>Not fetched ({bad.length})</h2>
-    {#each bad as t (t.pos)}
-      <div class="t">
-        <span>{t.title}</span>
-        <span class="muted">{who(t)}</span>
-        <span class="error" title={t.reason}>{why[t.status]}{t.reason ? `: ${t.reason}` : ""}</span>
-      </div>
-    {/each}
-  {/if}
-
-  {#if ok.length}
-    <h2>Passed ({ok.length})</h2>
-    {#each ok as t (t.pos)}
-      <div class="t">
-        <span>{t.title}</span>
-        <span class="muted">{who(t)}</span>
-        <span class="muted">
-          {#if t.found_later}found later{:else if t.status === "done"}{t.bytes ? `downloaded, ${size(t.bytes)}` : "already in the library"}{:else}{t.status === "have" ? "already had" : "repeat"}{/if}
-        </span>
-      </div>
-    {/each}
-  {/if}
-  <h2>Log ({log.length})</h2>
-  {#if log.length}
-    <ScrollArea class="log">
-      <ScrollAreaViewport role="region" aria-label="Job log">
-        <ScrollAreaContent>
-          <ol>
-            {#each [...log].reverse() as e (e.seq)}
-              <li class:error={e.problem}>
-                <span class="muted">{at(e.at)}</span>
-                {#if e.title}<strong>{e.title}</strong>{/if}
-                {e.msg}
-              </li>
-            {/each}
-          </ol>
-        </ScrollAreaContent>
-      </ScrollAreaViewport>
-      <ScrollAreaScrollbar>
-        <ScrollAreaThumb />
-      </ScrollAreaScrollbar>
-    </ScrollArea>
-  {:else}
-    <p class="muted">Nothing logged yet. The log is kept in memory and clears when dredge restarts.</p>
-  {/if}
-{:else if error}
-  <p class="error">{error}</p>
-{:else}
-  <Loading label="Loading job" />
+</div>
+{#if job?.tracks.length}
+  <div class="profile">
+    <div class="page">
+      <DepthProfile tracks={job.tracks} />
+      <ProfileKey />
+    </div>
+  </div>
 {/if}
 
+<div class="page body">
+  {#if job}
+    <p class="muted">
+      {job.kind} · <span class="chip {job.status}">{job.status}</span>
+      {#if job.total}· {job.total} tracks{/if}
+      {#if job.kind === "playlist" && job.total}· {job.tracks.filter(inList).length} of {job.total} in the playlist{/if}
+    </p>
+    {#if job.kind === "playlist" && job.url.startsWith("http")}
+      <p class="muted">Navidrome imports this playlist from its playlist file in the library, after its next scan.</p>
+    {/if}
+    <p class="muted">
+      queued {when(job.created_at)}
+      {#if job.started_at}· started {when(job.started_at)}{/if}
+      {#if job.finished_at}· finished {when(job.finished_at)}{/if}
+      {#if job.started_at}· {job.finished_at ? "took" : "running for"} {elapsed(job)}{/if}
+    </p>
+    {#if job.error}<p class="error">{job.error}</p>{/if}
+
+    <div class="actions">
+      {#if active(job)}
+        <Button onclick={() => act(api.cancel)}>Cancel</Button>
+      {:else}
+        <Button data-variant="solid" onclick={() => act(api.retry)}>Retry</Button>
+      {/if}
+      {#if job.url.startsWith("http")}
+        <Button onclick={copyLink}>{copied ? "Copied" : "Copy link"}</Button>
+      {/if}
+      {#if !active(job)}
+        <Button data-variant="destructive" onclick={remove}>Remove from history</Button>
+      {/if}
+    </div>
+
+    {@const now = by(job.tracks, "downloading")}
+    {@const next = by(job.tracks, "pending")}
+    {@const bad = job.tracks.filter(isProblem)}
+    {@const ok = job.tracks.filter(inList)}
+
+    {#if job.status === "resolving"}
+      <Loading label="Looking up the tracks and checking the library" />
+    {/if}
+
+    {#if now.length}
+      <h2>Downloading ({now.length})</h2>
+      {#each now as t (t.pos)}
+        <div class="t" data-track>
+          <span>{t.title}</span>
+          <span class="muted">{who(t)}</span>
+          <span class="bar">
+            {#if t.bytes_total}
+              <Progress
+                value={t.bytes_done ?? 0}
+                max={t.bytes_total}
+                format={{ style: "percent" }}
+                aria-label={`Downloading ${t.title}`}
+              >
+                <ProgressTrack><ProgressIndicator /></ProgressTrack>
+                <ProgressValue class="muted" />
+              </Progress>
+            {:else if t.bytes_done}
+              <span class="muted">{size(t.bytes_done)}</span>
+            {:else if latest(t)}
+              {@const e = latest(t)!}
+              <span class:error={e.problem} class:muted={!e.problem} title={e.msg}>{e.msg}</span>
+            {/if}
+          </span>
+        </div>
+      {/each}
+    {/if}
+
+    {#if bad.length}
+      <h2>Not fetched ({bad.length})</h2>
+      {#each bad as t (t.pos)}
+        <div class="t">
+          <span>{t.title}</span>
+          <span class="muted">{who(t)}</span>
+          <span class="error" title={t.reason}>{why[t.status]}{t.reason ? `: ${t.reason}` : ""}</span>
+        </div>
+      {/each}
+    {/if}
+
+    <div class="folded">
+      {#if next.length}
+        <details>
+          <summary>Still to do ({next.length})</summary>
+          {#each next as t (t.pos)}
+            <div class="t"><span>{t.title}</span><span class="muted">{who(t)}</span></div>
+          {/each}
+        </details>
+      {/if}
+      {#if ok.length}
+        <details>
+          <summary>Passed ({ok.length})</summary>
+          {#each ok as t (t.pos)}
+            <div class="t">
+              <span>{t.title}</span>
+              <span class="muted">{who(t)}</span>
+              <span class="muted">
+                {#if t.found_later}found later{:else if t.status === "done"}{t.bytes ? `downloaded, ${size(t.bytes)}` : "already in the library"}{:else}{t.status === "have" ? "already had" : "repeat"}{/if}
+              </span>
+            </div>
+          {/each}
+        </details>
+      {/if}
+    </div>
+
+    <h2>Log ({log.length})</h2>
+    {#if log.length}
+      <ScrollArea class="log">
+        <ScrollAreaViewport role="region" aria-label="Job log">
+          <ScrollAreaContent>
+            <ol>
+              {#each [...log].reverse() as e (e.seq)}
+                <li class:error={e.problem}>
+                  <span class="muted">{at(e.at)}</span>
+                  {#if e.title}<strong>{e.title}</strong>{/if}
+                  {e.msg}
+                </li>
+              {/each}
+            </ol>
+          </ScrollAreaContent>
+        </ScrollAreaViewport>
+        <ScrollAreaScrollbar>
+          <ScrollAreaThumb />
+        </ScrollAreaScrollbar>
+      </ScrollArea>
+    {:else}
+      <p class="muted">Nothing logged yet. The log is kept in memory and clears when dredge restarts.</p>
+    {/if}
+  {:else if error}
+    <p class="error">{error}</p>
+  {:else}
+    <Loading label="Loading job" />
+  {/if}
+</div>
+
 <style>
-  .back {
-    margin-top: 1.2rem;
+  .head {
+    display: grid;
+    gap: 0.4rem;
+    padding-block: 0.4rem 1.2rem;
   }
   h1 {
-    margin-top: 0.5rem;
-    font-size: 1.5rem;
+    overflow-wrap: anywhere;
+  }
+  .profile {
+    border-top: 1.5px solid var(--ui-foreground);
+    background: var(--ui-muted);
+  }
+  .profile .page {
+    display: grid;
+    gap: 0.5rem;
+    padding-bottom: 1rem;
+  }
+  .body {
+    padding-top: 1.5rem;
+  }
+  .folded {
+    margin-top: 1.75rem;
+  }
+  .folded summary {
+    font-size: 1.05rem;
   }
   .actions {
     margin: 1rem 0;

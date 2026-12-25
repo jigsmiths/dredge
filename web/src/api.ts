@@ -98,6 +98,7 @@ const keyName = "dredge-api-key";
 export const apiKey = {
   get: () => localStorage.getItem(keyName) ?? "",
   set: (k: string) => localStorage.setItem(keyName, k),
+  clear: () => localStorage.removeItem(keyName),
 };
 
 async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
@@ -165,15 +166,42 @@ export const jobLabel = (j: Job) =>
 
 export const count = (j: Job, k: string) => j.counts[k] ?? 0;
 
+const problemStatuses = ["failed", "not_stocked", "lossy_only", "no_match", "ambiguous"];
+
+export const problems = (j: Job) => problemStatuses.reduce((sum, k) => sum + count(j, k), 0);
+
+export const isProblem = (t: Track) => problemStatuses.includes(t.status) && !t.found_later;
+
 export function clock(ms: number): string {
   const s = Math.floor(ms / 1000);
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+}
+
+const minutesPer = { h: 60, m: 1, s: 1 / 60 };
+
+export function minutesFromGoDuration(duration: string): number {
+  let total = 0;
+  for (const [, n, unit] of duration.matchAll(/([\d.]+)(h|m|s)/g)) {
+    total += Number(n) * minutesPer[unit as keyof typeof minutesPer];
+  }
+  return Math.round(total);
+}
+
+export function every(mins: number): string {
+  if (mins === 1440) return "Every day";
+  if (mins === 60) return "Every hour";
+  return mins % 60 ? `Every ${mins} minutes` : `Every ${mins / 60} hours`;
 }
 
 export function size(n = 0): string {
   if (n >= 1 << 20) return (n / (1 << 20)).toFixed(1) + " MB";
   if (n >= 1 << 10) return (n / (1 << 10)).toFixed(1) + " KB";
   return n + " B";
+}
+
+export function left(iso: string): string {
+  const mins = Math.max(0, Math.floor((new Date(iso).getTime() - Date.now()) / 60_000));
+  return mins < 60 ? `${mins} min` : `${Math.floor(mins / 60)} h`;
 }
 
 export function ago(iso?: string): string {

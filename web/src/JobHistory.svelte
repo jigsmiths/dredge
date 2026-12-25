@@ -5,7 +5,7 @@
     SegmentedControlIndicator,
     SegmentedControlItem,
   } from "@ui-sdk/svelte/segmented-control";
-  import { count, jobLabel, type Job } from "./api";
+  import { count, jobLabel, problems, type Job } from "./api";
 
   let { jobs, loaded }: { jobs: Job[]; loaded: boolean } = $props();
 
@@ -25,12 +25,6 @@
   );
   const days = $derived(byDay(filtered.slice(0, shown)));
 
-  const problems = (j: Job) =>
-    count(j, "failed") +
-    count(j, "not_stocked") +
-    count(j, "lossy_only") +
-    count(j, "no_match") +
-    count(j, "ambiguous");
   const foundLater = (j: Job) => j.found_later ?? 0;
   const missing = (j: Job) => problems(j) - foundLater(j);
 
@@ -78,9 +72,16 @@
         <span class="name">{jobLabel(j)}</span>
         <span class="chip {j.status}">{j.status}</span>
         <span class="muted">
-          {count(j, "done")} downloaded, {count(j, "have")} already had{#if foundLater(j)}, {foundLater(j)} found later{/if}{#if missing(j) > 0}, {missing(j)} not fetched{/if}
+          {count(j, "done")} downloaded, {count(j, "have")} already had{#if foundLater(j)}, {foundLater(j)} found later{/if}{#if missing(j) > 0}, <span class="error">{missing(j)} not fetched</span>{/if}
           · {time(j)}
         </span>
+        {#if j.total}
+          <span class="strip" aria-hidden="true">
+            <i class="fetched" style:flex-grow={count(j, "done")}></i>
+            <i class="owned" style:flex-grow={count(j, "have") + count(j, "duplicate") + foundLater(j)}></i>
+            <i class="missing" style:flex-grow={Math.max(0, missing(j))}></i>
+          </span>
+        {/if}
       </a>
     {/each}
   </section>
@@ -94,21 +95,40 @@
 
 <style>
   .heading {
-    margin: 1.8rem 0 0.5rem;
+    margin: 2.25rem 0 0.5rem;
   }
   .heading h2 {
     margin: 0;
   }
   h3 {
-    font-size: 0.8rem;
-    font-weight: 500;
+    font-size: 0.9rem;
+    font-weight: 550;
     color: var(--ui-muted-foreground);
-    margin: 1rem 0 0.4rem;
+    margin: 1.1rem 0 0.4rem;
   }
   .job {
     grid-template-columns: 1fr auto;
   }
-  .job .muted {
+  .job > .muted,
+  .strip {
     grid-column: 1 / -1;
+  }
+  .strip {
+    display: flex;
+    height: 0.5rem;
+    max-width: 26rem;
+    margin-top: 0.2rem;
+  }
+  .strip i {
+    flex-basis: 0;
+  }
+  .fetched {
+    background: var(--deep);
+  }
+  .owned {
+    background: var(--land);
+  }
+  .missing {
+    box-shadow: inset 0 0 0 2px var(--ui-destructive);
   }
 </style>

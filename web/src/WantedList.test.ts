@@ -40,6 +40,13 @@ test("shows ten tracks and ten more each time more are asked for", async () => {
   expect(screen.queryByRole("button", { name: "Show more" })).toBeNull();
 });
 
+test("says what lands here when nothing is wanted", () => {
+  render(WantedList, { props: props(0) });
+
+  expect(screen.getByText(/Nothing wanted/)).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Check now" })).toBeNull();
+});
+
 test("has no show more button when everything fits on one page", () => {
   render(WantedList, { props: props(10) });
 

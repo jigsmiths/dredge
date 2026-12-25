@@ -1,6 +1,5 @@
 <script lang="ts">
-  import { api, apiKey, Unauthorized, active, type Job, type Wanted } from "./api";
-  import { Button } from "@ui-sdk/svelte/button";
+  import { api, apiKey, left, Unauthorized, active, type Job, type SessionStatus, type Wanted } from "./api";
   import { OverlayHost } from "@ui-sdk/svelte/overlays";
   import { Tabs, TabsList, TabsPanel, TabsTab } from "@ui-sdk/svelte/tabs";
   import ApiKeyForm from "./ApiKeyForm.svelte";
@@ -10,51 +9,64 @@
   import MonochromeSession from "./MonochromeSession.svelte";
   import Recs from "./Recs.svelte";
   import Search from "./Search.svelte";
+  import Settings from "./Settings.svelte";
+  import UpNext from "./UpNext.svelte";
   import WantedList from "./WantedList.svelte";
+
+  const pages: Record<string, string> = { "#/wanted": "wanted", "#/recs": "recs", "#/settings": "settings" };
 
   let jobs = $state<Job[]>([]);
   let wanted = $state<Wanted[]>([]);
+  let session = $state<SessionStatus>({ state: "none" });
   let error = $state("");
   let needKey = $state(false);
   let rejected = $state(false);
-  let changingKey = $state(false);
-  let loaded = $state(false);
+  let firstRequestSettled = $state(false);
   let selected = $state<number | null>(null);
-  let recs = $state(false);
+  let tab = $state("downloads");
   let version = $state("");
   let handoff = $state("");
+  let renewing = $state(false);
 
   fetch("/health")
     .then((r) => r.json())
     .then((h) => (version = h.version ?? ""))
     .catch(() => {});
 
-  const dropSessionFromHistory = () =>
+  function takeSecretFromHash(link: RegExp): string {
+    const found = location.hash.match(link);
+    if (!found) return "";
     window.history.replaceState(null, "", location.pathname + location.search + "#/");
-
-  const fromHash = () => {
-    const s = location.hash.match(/^#\/monochrome-session\?s=([^&]+)/);
-    if (s) {
-      handoff = decodeURIComponent(s[1]);
-      dropSessionFromHistory();
+    try {
+      return decodeURIComponent(found[1]);
+    } catch {
+      return "";
     }
+  }
+
+  function fromHash() {
+    const key = takeSecretFromHash(/^#\/key\?k=([^&]+)/);
+    if (key) apiKey.set(key);
+    handoff = takeSecretFromHash(/^#\/monochrome-session\?s=([^&]+)/) || handoff;
     const m = location.hash.match(/^#\/jobs\/(\d+)$/);
     selected = m ? Number(m[1]) : null;
-    recs = location.hash === "#/recs";
-  };
-  fromHash();
+    tab = pages[location.hash] ?? "downloads";
+    if (key) refresh();
+  }
 
   async function refresh() {
     try {
-      [jobs, wanted] = await Promise.all([api.list(), api.wanted()]);
+      [jobs, wanted, session] = await Promise.all([api.list(), api.wanted(), api.session()]);
       needKey = false;
       error = "";
     } catch (e) {
       fail(e);
     } finally {
-      loaded = true;
+      firstRequestSettled = true;
     }
   }
+
+  fromHash();
 
   $effect(() => {
     refresh();
@@ -73,95 +85,117 @@
     } else error = (e as Error).message;
   }
 
-  function saved() {
-    changingKey = false;
-    refresh();
+  function show(next: string | null) {
+    location.hash = next && next !== "downloads" ? `#/${next}` : "#/";
   }
 
-  function show(tab: string | null) {
-    location.hash = tab === "recs" ? "#/recs" : "#/";
-  }
-
-  const release = $derived(version.match(/^v?(\d+\.\d+\.\d+)$/)?.[1]);
   const current = $derived(jobs.filter(active));
   const history = $derived(jobs.filter((j) => !active(j)));
 </script>
 
-<main>
-  <header>
-    <h1><a href="#/">dredge</a></h1>
-    {#if version}
-      <a
-        class="version"
-        href={release && `https://github.com/jigsmiths/dredge/releases/tag/v${release}`}
-        target="_blank"
-        rel="noopener noreferrer">{version}</a
-      >
-    {/if}
-    <Button onclick={() => (changingKey = !changingKey)}>Change key</Button>
-  </header>
+{#if firstRequestSettled && needKey}
+  <ApiKeyForm {rejected} onsave={refresh} />
+{:else if firstRequestSettled}
+  <Tabs value={tab} onValueChange={show}>
+    <header class="band">
+      <div class="page bar">
+        <a class="wordmark" href="#/">dredge</a>
+        <TabsList aria-label="Sections">
+          <TabsTab value="downloads">Downloads</TabsTab>
+          <TabsTab value="wanted">Wanted{#if wanted.length}{" "}{wanted.length}{/if}</TabsTab>
+          <TabsTab value="recs">Recommendations</TabsTab>
+          <TabsTab value="settings">Settings</TabsTab>
+        </TabsList>
+        {#if session.state === "valid" || session.state === "none"}
+          <button class="session" onclick={() => (renewing = true)}
+            >{session.state === "valid" ? `Monochrome: ${left(session.expires!)} left` : "No Monochrome session"}</button
+          >
+        {/if}
+      </div>
+      <MonochromeSession
+        bind:status={session}
+        bind:open={renewing}
+        {handoff}
+        onhandled={() => (handoff = "")}
+        onfail={fail}
+      />
+    </header>
 
-  {#if !loaded}
-    <!-- wait for the first request so the key form does not flash -->
-  {:else if needKey || changingKey}
-    <ApiKeyForm rejected={rejected && needKey} onsave={saved} />
-  {:else}
-    <Tabs value={recs ? "recs" : "downloads"} onValueChange={show}>
-      <TabsList aria-label="Sections">
-        <TabsTab value="downloads">Downloads</TabsTab>
-        <TabsTab value="recs">Recommendations</TabsTab>
-      </TabsList>
-
+    <main>
       <TabsPanel value="downloads">
         {#if selected !== null}
           <JobDetail id={selected} />
         {:else}
-          <MonochromeSession {handoff} onhandled={() => (handoff = "")} onfail={fail} />
           <Search bind:error onchange={refresh} onfail={fail} />
-          <CurrentJobs jobs={current} {loaded} />
-          <WantedList {wanted} onchange={refresh} onfail={fail} />
-          <JobHistory jobs={history} {loaded} />
+          <CurrentJobs jobs={current} onfail={fail} />
+          <div class="page lists">
+            <div><JobHistory jobs={history} loaded={firstRequestSettled} /></div>
+            <div><UpNext jobs={current} /></div>
+          </div>
         {/if}
       </TabsPanel>
 
-      <TabsPanel value="recs">
-        {#if recs}<Recs />{/if}
+      <TabsPanel value="wanted">
+        <div class="page body">
+          {#if error}<p class="error" role="alert">{error}</p>{/if}
+          <WantedList {wanted} onchange={refresh} onfail={fail} />
+        </div>
       </TabsPanel>
-    </Tabs>
-  {/if}
 
-  <OverlayHost />
-</main>
+      <TabsPanel value="recs">
+        <div class="page body"><Recs /></div>
+      </TabsPanel>
+
+      <TabsPanel value="settings">
+        <div class="page body">
+          {#if error}<p class="error" role="alert">{error}</p>{/if}
+          <Settings {version} {session} onrenew={() => (renewing = true)} onchange={refresh} onfail={fail} />
+        </div>
+      </TabsPanel>
+    </main>
+  </Tabs>
+{/if}
+
+<OverlayHost />
 
 <style>
-  main {
-    max-width: 760px;
-    margin: 2rem auto;
-    padding: 0 1rem;
-  }
-  header {
+  .bar {
     display: flex;
-    align-items: baseline;
-    gap: 0.7rem;
-    margin-bottom: 1rem;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.25rem 1.75rem;
+    padding-block: 0.8rem;
   }
-  h1 a {
+  .session {
+    margin-inline-start: auto;
+    padding: 0.5rem 0;
+    border: 0;
+    background: none;
     color: inherit;
-    text-decoration: none;
+    font: inherit;
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+    cursor: pointer;
   }
-  .version {
-    font-family: var(--ui-font-mono);
-    font-size: 0.8rem;
-    color: var(--ui-muted-foreground);
-    text-decoration: none;
+  main {
+    padding-bottom: 4rem;
   }
-  @media (max-width: 600px) {
-    main {
-      margin: 1rem auto;
+  .body {
+    padding-top: 2.25rem;
+  }
+  .lists {
+    display: grid;
+    grid-template-columns: minmax(0, 1.8fr) minmax(0, 1fr);
+    gap: 0 3rem;
+  }
+  @media (max-width: 760px) {
+    .lists {
+      grid-template-columns: minmax(0, 1fr);
     }
   }
-  .version:hover {
-    color: var(--ui-foreground);
-    text-decoration: underline;
+  @media (max-width: 600px) {
+    .bar :global([data-slot="tabs-list"]) {
+      order: 1;
+    }
   }
 </style>

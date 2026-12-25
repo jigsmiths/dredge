@@ -34,18 +34,21 @@
   }
 </script>
 
-{#if wanted.length}
+{#if !wanted.length}
+  <h1>Wanted</h1>
+  <p class="muted">Nothing wanted. Tracks dredge could not find land here, and it keeps looking for them.</p>
+{:else}
   <div class="heading">
-    <h2>Wanted ({wanted.length})</h2>
+    <h1>Wanted ({wanted.length})</h1>
     <Button onclick={checkNow} disabled={checking}>
       {#if checking}<span class="spinner" aria-hidden="true"></span>Checking{:else}Check now{/if}
     </Button>
   </div>
-  <p class="muted">Not in the catalogue yet. Looked for again regularly and downloaded when found.</p>
+  <p class="muted lead">Not in the catalogue yet. Looked for again regularly and downloaded when found.</p>
   {#each wanted.slice(0, shown) as w (w.id)}
     <div class="row want">
       <span class="name">{w.title}</span>
-      <span class="muted">{w.artists.join(", ")}{#if w.checked_at} · checked {ago(w.checked_at)}{/if}</span>
+      <span class="muted">{w.artists.join(", ")}{#if w.checked_at}, checked {ago(w.checked_at)}{/if}</span>
       <Button onclick={() => unwant(w)} pendingAnnouncement="Removing">
         <span class="spinner" data-show="pending" aria-hidden="true"></span>Remove
       </Button>
@@ -57,6 +60,9 @@
 {/if}
 
 <style>
+  .lead {
+    margin-bottom: 1rem;
+  }
   .want {
     grid-template-columns: 1.6fr 1.4fr auto;
   }
