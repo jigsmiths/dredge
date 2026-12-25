@@ -45,7 +45,9 @@ export type Wanted = {
   checked_at?: string;
 };
 
-export type Hit ={ isrc: string; title: string; artists: string[]; duration_ms: number };
+export type Hit ={ isrc: string; title: string; artists: string[]; duration_ms: number; lyric_match?: string };
+
+export type SearchBy = "title" | "lyrics";
 
 export type SessionStatus = { state: "none" | "valid" | "expired" | "rejected"; expires?: string };
 
@@ -119,7 +121,8 @@ export const api = {
   list: () => call<Job[]>("GET", "/jobs"),
   get: (id: number, since = 0) => call<JobDetail>("GET", `/jobs/${id}?since=${since}`),
   submit: (url: string) => call<Job>("POST", "/jobs", { url }),
-  search: (q: string) => call<Hit[]>("GET", `/search?q=${encodeURIComponent(q)}`),
+  search: (q: string, by: SearchBy = "title") =>
+    call<Hit[]>("GET", `/search?q=${encodeURIComponent(q)}&by=${by}`),
   submitTrack: (h: Hit) =>
     call<Job>("POST", "/jobs", { isrc: h.isrc, title: h.title, artists: h.artists }),
   retry: (id: number) => call<Job>("POST", `/jobs/${id}/retry`),

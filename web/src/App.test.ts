@@ -38,6 +38,20 @@ describe("search", () => {
     expect(screen.queryByRole("progressbar", { name: /Searching/ })).toBeNull();
   });
 
+  test("searches lyrics when Lyrics is pressed and names the song each hit came from", async () => {
+    fakeApi.search.mockResolvedValue([
+      { isrc: "USSM10009075", title: "Barracuda", artists: ["Heart"], duration_ms: 261933, lyric_match: "Heart - Barracuda" },
+    ]);
+    const user = userEvent.setup();
+    render(App);
+    await user.click(await screen.findByRole("button", { name: "Lyrics" }));
+    await user.type(screen.getByRole("textbox", { name: "Lyrics" }), "you lying so low");
+    await user.click(screen.getByRole("button", { name: "Search" }));
+
+    expect(fakeApi.search).toHaveBeenCalledWith("you lying so low", "lyrics");
+    expect(await screen.findByText("Lyrics of Heart - Barracuda")).toBeTruthy();
+  });
+
   test("the wanted form has labelled Title and Artist fields filled from the query", async () => {
     fakeApi.search.mockResolvedValue([]);
     const user = await search("Song by Artist");

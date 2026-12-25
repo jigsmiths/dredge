@@ -1,8 +1,9 @@
 <script lang="ts">
-  import { api, clock, isLink, splitTitleArtist, type Hit } from "./api";
+  import { api, clock, isLink, splitTitleArtist, type Hit, type SearchBy } from "./api";
   import { Button } from "@ui-sdk/svelte/button";
   import { Field, FieldDescription, FieldLabel, FieldLegend, FieldSet } from "@ui-sdk/svelte/field";
   import { Input } from "@ui-sdk/svelte/input";
+  import { Toggle, ToggleGroup } from "@ui-sdk/svelte/toggle";
   import Loading from "./Loading.svelte";
 
   let {
@@ -19,6 +20,8 @@
   let wantTitle = $state("");
   let wantArtist = $state("");
   let wanting = $state(false);
+  let by = $state<SearchBy[]>(["title"]);
+  const byLyrics = $derived(by[0] === "lyrics");
 
   async function go(e: SubmitEvent) {
     e.preventDefault();
@@ -34,10 +37,10 @@
         await onchange();
         location.hash = `#/jobs/${j.id}`;
       } else {
-        hits = await api.search(text);
+        hits = await api.search(text, by[0]);
         searched = text;
         error = "";
-        ({ title: wantTitle, artist: wantArtist } = splitTitleArtist(text));
+        ({ title: wantTitle, artist: wantArtist } = byLyrics ? { title: "", artist: "" } : splitTitleArtist(text));
       }
     } catch (e) {
       onfail(e);
@@ -77,9 +80,18 @@
 </script>
 
 <form class="search" onsubmit={go}>
+  <ToggleGroup bind:value={by} deselectable={false} aria-label="Search by">
+    <Toggle value="title" data-variant="outline">Title</Toggle>
+    <Toggle value="lyrics" data-variant="outline">Lyrics</Toggle>
+  </ToggleGroup>
   <Field>
-    <FieldLabel>Song or link</FieldLabel>
-    <Input placeholder="Title and artist, or a Spotify or ListenBrainz link" bind:value={link} required />
+    {#if byLyrics}
+      <FieldLabel>Lyrics</FieldLabel>
+      <Input placeholder="A line from the song" bind:value={link} required />
+    {:else}
+      <FieldLabel>Song or link</FieldLabel>
+      <Input placeholder="Title and artist, or a Spotify or ListenBrainz link" bind:value={link} required />
+    {/if}
   </Field>
   <Button type="submit" data-variant="solid" disabled={busy} focusableWhenDisabled>
     {#if busy}
@@ -99,7 +111,10 @@
   {#each hits as h (h.isrc)}
     <div class="row hit">
       <span class="name">{h.title}</span>
-      <span class="muted">{h.artists.join(", ")} · {clock(h.duration_ms)}</span>
+      <span class="muted">
+        {h.artists.join(", ")} · {clock(h.duration_ms)}
+        {#if h.lyric_match}<br /><small>Lyrics of {h.lyric_match}</small>{/if}
+      </span>
       <Button onclick={() => pick(h)} pendingAnnouncement="Starting the download">
         <span class="spinner" data-show="pending" aria-hidden="true"></span>Download
       </Button>

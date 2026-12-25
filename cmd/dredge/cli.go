@@ -21,7 +21,8 @@ type options struct {
 	cfg      config.Config
 	noScan   bool
 	attempts int
-	pick     int      // search: the result to download
+	pick     int // search: the result to download
+	lyrics   bool
 	args     []string // positional arguments
 }
 
@@ -37,6 +38,7 @@ func parseFlags(name string, e *env, args []string) (*options, error) {
 	fs.BoolVar(&o.noScan, "no-scan", false, "")
 	fs.IntVar(&o.attempts, "attempts", download.DefaultAttempts, "")
 	fs.IntVar(&o.pick, "get", 0, "")
+	fs.BoolVar(&o.lyrics, "lyrics", false, "")
 	for {
 		if err := fs.Parse(args); err != nil {
 			return nil, usageError{fmt.Sprintf("%s: %v\n\n%s", name, err, usage)}

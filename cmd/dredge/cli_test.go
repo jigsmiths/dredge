@@ -94,6 +94,7 @@ type rig struct {
 	out     bytes.Buffer
 	errw    bytes.Buffer
 	e       *env
+	lyrics  resolve.LyricFinder
 }
 
 func cand(isrc, title, artist string, ms int) match.Candidate {
@@ -106,7 +107,7 @@ func tr(title, artist string, ms int) track.Track {
 
 func newRig(t *testing.T) *rig {
 	t.Helper()
-	r := &rig{t: t, root: t.TempDir()}
+	r := &rig{t: t, root: t.TempDir(), lyrics: resolve.LyricsOff{}}
 	r.spot = &fakeSpotify{collections: map[string]*spotify.Collection{
 		playlistID: {Kind: spotify.KindPlaylist, Name: "Roadtrip", Tracks: []track.Track{
 			tr("Barracuda", "Heart", 261495), tr("Uprising", "Muse", 304840), tr("Unknown", "Nobody", 1000),
@@ -132,7 +133,7 @@ func newRig(t *testing.T) *rig {
 		out: &r.out, err: &r.errw,
 		cfg: &config.Config{MusicDir: r.root, SinglesDir: "Singles", Workers: 2, DBPath: "unused"},
 		open: func(*config.Config) (*deps, error) {
-			return &deps{spotify: r.spot, listenbrainz: r.lb, search: r.search, source: r.src, details: r.details, index: idx, conn: conn, close: func() {}}, nil
+			return &deps{spotify: r.spot, listenbrainz: r.lb, search: r.search, source: r.src, details: r.details, lyrics: r.lyrics, index: idx, conn: conn, close: func() {}}, nil
 		},
 	}
 	return r

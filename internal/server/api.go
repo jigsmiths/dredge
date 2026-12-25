@@ -23,6 +23,7 @@ type Options struct {
 	Jobs   *jobs.Manager
 	Recs   *recs.Service
 	Search resolve.Searcher
+	Lyrics resolve.LyricFinder
 	Scan   func(context.Context) (library.ScanStats, error)
 	APIKey string // when set, /api needs it in X-Api-Key
 
@@ -241,6 +242,7 @@ type hit struct {
 	Title      string   `json:"title"`
 	Artists    []string `json:"artists"`
 	DurationMS int      `json:"duration_ms"`
+	LyricMatch string   `json:"lyric_match,omitempty"`
 }
 
 // search lists the downloadable recordings for a free-text query, one per ISRC.
@@ -250,15 +252,35 @@ func (a *api) search(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "q is required")
 		return
 	}
-	cands, err := a.Search.Search(r.Context(), q, searchLimit)
-	if err != nil {
-		slog.Error("search", "err", err)
-		writeError(w, http.StatusBadGateway, "the catalogue could not be searched")
-		return
-	}
 	out := []hit{}
-	for _, c := range match.Distinct(cands) {
-		out = append(out, hit{c.ISRC, c.Title, c.Artists, c.DurationMS})
+	switch r.URL.Query().Get("by") {
+	case "", "title":
+		cands, err := a.Search.Search(r.Context(), q, searchLimit)
+		if err != nil {
+			slog.Error("search", "err", err)
+			writeError(w, http.StatusBadGateway, "the catalogue could not be searched")
+			return
+		}
+		for _, c := range match.Distinct(cands) {
+			out = append(out, hit{c.ISRC, c.Title, c.Artists, c.DurationMS, ""})
+		}
+	case "lyrics":
+		hits, err := resolve.ByLyrics(r.Context(), a.Lyrics, a.Search, q)
+		if errors.Is(err, resolve.ErrLyricsOff) {
+			writeError(w, http.StatusBadRequest, err.Error())
+			return
+		}
+		if err != nil {
+			slog.Error("lyrics search", "err", err)
+			writeError(w, http.StatusBadGateway, "the lyrics could not be searched")
+			return
+		}
+		for _, h := range hits {
+			out = append(out, hit{h.ISRC, h.Title, h.Artists, h.DurationMS, h.Via})
+		}
+	default:
+		writeError(w, http.StatusBadRequest, "by must be title or lyrics")
+		return
 	}
 	writeJSON(w, http.StatusOK, out)
 }

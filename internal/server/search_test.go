@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jigsmiths/dredge/internal/genius"
 	"github.com/jigsmiths/dredge/internal/match"
 )
 
@@ -24,6 +25,46 @@ func (fakeSearch) Search(_ context.Context, q string, _ int) ([]match.Candidate,
 		return nil, errors.New("monochrome down")
 	}
 	return nil, nil
+}
+
+type fakeLyrics struct{}
+
+func (fakeLyrics) Find(_ context.Context, snippet string, _ int) ([]genius.Song, error) {
+	if snippet == "boom" {
+		return nil, errors.New("genius down")
+	}
+	return []genius.Song{{Title: "barracuda", Artist: "Heart"}}, nil
+}
+
+func TestSearchByLyricsNamesTheSongItFound(t *testing.T) {
+	h := New(Options{Search: lyricSearch{}, Lyrics: fakeLyrics{}})
+	code, _, raw := call(t, h, "GET", "/api/search?q=running+in+the+night&by=lyrics", "")
+	if code != http.StatusOK || strings.Count(raw, `"USSM10009075"`) != 1 || !strings.Contains(raw, `"lyric_match":"Heart - barracuda"`) {
+		t.Errorf("search: %d %s", code, raw)
+	}
+	if code, _, _ := call(t, h, "GET", "/api/search?q=boom&by=lyrics", ""); code != http.StatusBadGateway {
+		t.Errorf("genius failure = %d, want 502", code)
+	}
+}
+
+func TestSearchByLyricsNeedsAToken(t *testing.T) {
+	h := newServer(t, "")
+	if code, _, raw := call(t, h, "GET", "/api/search?q=x&by=lyrics", ""); code != http.StatusBadRequest || !strings.Contains(raw, "not configured") {
+		t.Errorf("no token = %d %s", code, raw)
+	}
+}
+
+func TestSearchRejectsAnUnknownKind(t *testing.T) {
+	h := newServer(t, "")
+	if code, _, _ := call(t, h, "GET", "/api/search?q=x&by=mood", ""); code != http.StatusBadRequest {
+		t.Errorf("by=mood = %d, want 400", code)
+	}
+}
+
+type lyricSearch struct{}
+
+func (lyricSearch) Search(ctx context.Context, q string, n int) ([]match.Candidate, error) {
+	return fakeSearch{}.Search(ctx, strings.TrimPrefix(q, "Heart "), n)
 }
 
 func TestSearchListsEachRecordingOnce(t *testing.T) {

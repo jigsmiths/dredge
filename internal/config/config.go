@@ -36,6 +36,8 @@ type Config struct {
 	NavidromeURL string
 	SecretKey    string
 
+	GeniusToken string // DREDGE_GENIUS_TOKEN
+
 	PyroscopeServerAddress string // PYROSCOPE_SERVER_ADDRESS; profiling is off when empty
 }
 
@@ -56,6 +58,8 @@ func Load() *Config {
 
 		NavidromeURL: os.Getenv("DREDGE_NAVIDROME_URL"),
 		SecretKey:    os.Getenv("DREDGE_SECRET_KEY"),
+
+		GeniusToken: os.Getenv("DREDGE_GENIUS_TOKEN"),
 
 		PyroscopeServerAddress: os.Getenv("PYROSCOPE_SERVER_ADDRESS"),
 	}
