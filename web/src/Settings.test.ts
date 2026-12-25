@@ -2,6 +2,7 @@ import { render, screen, waitFor } from "@testing-library/svelte";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, expect, test, vi } from "vitest";
 import App from "./App.svelte";
+import { withoutClipboard } from "./test/clipboard";
 import { fakeApi, reset } from "./test/fake";
 
 vi.mock("./api", async (orig) => ({
@@ -95,6 +96,23 @@ test("adding a device shows a code and copies a link that holds the key", async 
 
   await user.click(screen.getByRole("button", { name: "Copy link" }));
   expect(writeText).toHaveBeenCalledWith(`${location.origin}${location.pathname}#/key?k=a%2Bb%20c`);
+});
+
+test("shows the device link to copy by hand where the browser has no clipboard", async () => {
+  localStorage.setItem("dredge-api-key", "a+b c");
+  const user = userEvent.setup();
+  withoutClipboard();
+  render(App);
+
+  await user.click(await screen.findByRole("button", { name: "Add a device" }));
+  expect(screen.queryByRole("textbox", { name: "Link for the other device" })).toBeNull();
+  await user.click(screen.getByRole("button", { name: "Copy link" }));
+
+  const box = (await screen.findByRole("textbox", { name: "Link for the other device" })) as HTMLInputElement;
+  expect(box.value).toBe(`${location.origin}${location.pathname}#/key?k=a%2Bb%20c`);
+  expect(box.readOnly).toBe(true);
+  await user.click(box);
+  expect(box.value.slice(box.selectionStart!, box.selectionEnd!)).toBe(box.value);
 });
 
 test("forgetting the key removes it from this browser", async () => {

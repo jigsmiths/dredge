@@ -1,10 +1,12 @@
 <script lang="ts">
   import { encode } from "uqr";
   import { Button } from "@ui-sdk/svelte/button";
+  import CopyByHand from "./CopyByHand.svelte";
 
   let { apiKey }: { apiKey: string } = $props();
 
   let note = $state("");
+  let byHand = $state(false);
 
   const link = $derived(`${location.origin}${location.pathname}#/key?k=${encodeURIComponent(apiKey)}`);
   const quietZone = 4;
@@ -17,8 +19,10 @@
     try {
       await navigator.clipboard.writeText(link);
       note = "Link copied.";
+      byHand = false;
     } catch {
-      note = "Could not copy the link.";
+      note = "Could not copy the link. Select it below and copy it yourself.";
+      byHand = true;
     }
   }
 </script>
@@ -32,6 +36,7 @@
     <Button onclick={copy}>Copy link</Button>
     {#if note}<p class="muted" role="status">{note}</p>{/if}
   </div>
+  {#if byHand}<CopyByHand label="Link for the other device" text={link} />{/if}
   <p class="error">The code contains your API key. Share it only with people who may use dredge.</p>
 </div>
 

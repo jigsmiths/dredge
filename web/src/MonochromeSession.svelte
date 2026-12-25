@@ -5,6 +5,7 @@
   import { Dialog, DialogBackdrop, DialogClose, DialogContent, DialogTitle } from "@ui-sdk/svelte/dialog";
   import { Field, FieldDescription, FieldLabel } from "@ui-sdk/svelte/field";
   import { PasswordInput, PasswordInputControl, PasswordInputToggle } from "@ui-sdk/svelte/password-input";
+  import CopyByHand from "./CopyByHand.svelte";
 
   let {
     status = $bindable(),
@@ -25,6 +26,7 @@
   let pasted = $state("");
   let error = $state("");
   let note = $state("");
+  let byHand = $state(false);
   let bookmarkUsed = $state(localStorage.getItem(bookmarkUsedKey) !== null);
 
   const noSessionYet = "No Monochrome session here yet. Play a track on monochrome.st, then try again.";
@@ -83,8 +85,10 @@
     try {
       await navigator.clipboard.writeText(bookmarklet);
       note = "Bookmark copied. If your browser drops part of it when pasted, type javascript: by hand first.";
+      byHand = false;
     } catch {
-      note = "Could not copy the bookmark. Drag it instead.";
+      note = "Could not copy the bookmark. Drag it, or select its address below and copy it yourself.";
+      byHand = true;
     }
   }
 </script>
@@ -141,6 +145,7 @@
         <Button onclick={copy}>Copy it instead</Button>
       </div>
       {#if note}<p class="muted" role="status">{note}</p>{/if}
+      {#if byHand}<CopyByHand label="Bookmark address" text={bookmarklet} />{/if}
     </details>
     <details>
       <summary>Paste a session by hand</summary>

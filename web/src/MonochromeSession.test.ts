@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, expect, test, vi } from "vitest";
 import { Unauthorized, type SessionStatus } from "./api";
 import MonochromeSession from "./MonochromeSession.svelte";
+import { withoutClipboard } from "./test/clipboard";
 import { fakeApi, reset } from "./test/fake";
 
 vi.mock("./api", async (orig) => ({
@@ -125,6 +126,18 @@ test("copies a bookmarklet that hands the session to this dredge", async () => {
   expect(copied).toContain(`${location.origin}${location.pathname}#/monochrome-session?s=`);
   expect(copied).toContain("playback-session");
   expect(await screen.findByText(/Bookmark copied\. .*type javascript: by hand/)).toBeTruthy();
+});
+
+test("shows the bookmarklet to copy by hand where the browser has no clipboard", async () => {
+  const user = userEvent.setup();
+  withoutClipboard();
+  show({ open: true });
+
+  await user.click(await screen.findByRole("button", { name: "Copy it instead" }));
+
+  const box = (await screen.findByRole("textbox", { name: "Bookmark address" })) as HTMLInputElement;
+  expect(box.value).toBe(screen.getByRole("link", { name: "Send session to dredge" }).getAttribute("href"));
+  expect(box.readOnly).toBe(true);
 });
 
 test("offers the bookmarklet as a link to drag to the bookmarks bar, which does nothing when clicked", async () => {
