@@ -20,7 +20,6 @@
   <form onsubmit={save}>
     <p class="wordmark">dredge</p>
     <h1>Unlock dredge in this browser</h1>
-    <!-- Password managers only save a key that has a username beside it. -->
     <input class="username" name="username" autocomplete="username" value="dredge" readonly tabindex="-1" aria-hidden="true" />
     <Field>
       <FieldLabel>API key</FieldLabel>
