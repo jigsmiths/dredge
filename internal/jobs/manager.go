@@ -77,6 +77,9 @@ type Manager struct {
 	recheck chan struct{}
 	now     func() time.Time
 
+	recheckTrack   chan int64
+	checkingTracks sync.Map // wanted ids being checked on their own
+
 	mu      sync.Mutex
 	running map[int64]*running
 
@@ -107,17 +110,39 @@ func (m *Manager) runSoulseekFeed(ctx context.Context) {
 			return
 		case <-m.feedWake:
 		}
-		m.feedMu.Lock()
-		ws := m.feed
-		m.feed = nil
-		m.feedMu.Unlock()
-		for _, w := range ws {
-			if ctx.Err() != nil {
-				return
+		for ctx.Err() == nil {
+			w, ok := m.nextForSoulseek()
+			if !ok {
+				break
 			}
 			m.queueSoulseek(ctx, w)
 		}
 	}
+}
+
+func (m *Manager) nextForSoulseek() (Wanted, bool) {
+	m.feedMu.Lock()
+	defer m.feedMu.Unlock()
+	if len(m.feed) == 0 {
+		return Wanted{}, false
+	}
+	w := m.feed[0]
+	m.feed = m.feed[1:]
+	return w, true
+}
+
+func (m *Manager) moveToFrontForSoulseek(id int64) {
+	m.feedMu.Lock()
+	defer m.feedMu.Unlock()
+	var first, rest []Wanted
+	for _, w := range m.feed {
+		if w.ID == id {
+			first = []Wanted{w}
+		} else {
+			rest = append(rest, w)
+		}
+	}
+	m.feed = append(first, rest...)
 }
 
 // startCheck runs a wanted check beside the job loop, one at a time. A forced
@@ -194,6 +219,7 @@ func NewManager(s *Store, d Deps) *Manager {
 	return &Manager{
 		Store: s, deps: d, running: map[int64]*running{},
 		wake: make(chan struct{}, 1), recheck: make(chan struct{}, 1), feedWake: make(chan struct{}, 1), now: time.Now,
+		recheckTrack: make(chan int64, 16),
 	}
 }
 
@@ -226,6 +252,20 @@ func (m *Manager) CheckWanted() {
 	select {
 	case m.recheck <- struct{}{}:
 	default:
+	}
+}
+
+// CheckWantedTrack has Run look for one wanted track again, beside any check of
+// them all.
+func (m *Manager) CheckWantedTrack(ctx context.Context, id int64) error {
+	if _, err := m.GetWanted(ctx, id); err != nil {
+		return err
+	}
+	select {
+	case m.recheckTrack <- id:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
 	}
 }
 
@@ -405,16 +445,35 @@ func (m *Manager) Run(ctx context.Context) error {
 			m.startCheck(ctx, false, &wg)
 		case <-m.recheck:
 			m.startCheck(ctx, true, &wg)
+		case id := <-m.recheckTrack:
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				m.checkWantedTrack(ctx, id)
+			}()
 		}
 	}
 }
 
-// checkWanted looks for the wanted tracks that are due, or all with force. A
-// track now in the catalogue is queued as a picked track and leaves the list,
-// as does one the library has gained. One still missing is looked for on
-// Soulseek, when that is set up.
+func (m *Manager) checkWantedTrack(ctx context.Context, id int64) {
+	if _, busy := m.checkingTracks.LoadOrStore(id, true); busy {
+		return
+	}
+	defer m.checkingTracks.Delete(id)
+	w, err := m.GetWanted(ctx, id)
+	if errors.Is(err, ErrWantedNotFound) {
+		return
+	}
+	if err != nil {
+		slog.Error("reading a wanted track", "id", id, "err", err)
+		return
+	}
+	m.lookForWanted(ctx, []Wanted{w})
+	m.moveToFrontForSoulseek(id)
+}
+
+// checkWanted looks for the wanted tracks that are due, or all with force.
 func (m *Manager) checkWanted(ctx context.Context, force bool) {
-	d := m.deps
 	every, scheduled, err := m.wantSchedule(ctx)
 	if err != nil {
 		slog.Error("reading the wanted schedule", "err", err)
@@ -438,9 +497,16 @@ func (m *Manager) checkWanted(ctx context.Context, force bool) {
 			due = append(due, w)
 		}
 	}
-	if len(due) == 0 {
-		return
+	if len(due) > 0 {
+		m.lookForWanted(ctx, due)
 	}
+}
+
+// lookForWanted queues a track now in the catalogue as a picked track and drops
+// it from the list, as it does one the library has gained. One still missing is
+// looked for on Soulseek, when that is set up.
+func (m *Manager) lookForWanted(ctx context.Context, due []Wanted) {
+	d := m.deps
 	if err := m.scan(ctx); err != nil {
 		slog.Error("scanning the library for wanted tracks", "err", err)
 		return

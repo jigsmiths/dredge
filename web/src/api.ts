@@ -140,6 +140,7 @@ export const api = {
   wanted: () => call<Wanted[]>("GET", "/wanted"),
   want: (title: string, artist: string) => call<void>("POST", "/wanted", { title, artists: [artist] }),
   checkWanted: () => call<void>("POST", "/wanted/check"),
+  checkWantedTrack: (id: number) => call<void>("POST", `/wanted/${id}/check`),
   unwant: (id: number) => call<void>("DELETE", `/wanted/${id}`),
   wantSettings: () => call<WantSettings>("GET", "/wanted/settings"),
   saveWantSettings: (s: WantSettings) => call<WantSettings>("PUT", "/wanted/settings", s),

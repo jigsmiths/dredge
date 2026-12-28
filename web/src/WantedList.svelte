@@ -42,6 +42,15 @@
     }
   }
 
+  async function checkTrack(w: Wanted) {
+    try {
+      await api.checkWantedTrack(w.id);
+      await new Promise((done) => setTimeout(done, 5000));
+    } catch (e) {
+      onfail(e);
+    }
+  }
+
   async function unwant(w: Wanted) {
     try {
       await api.unwant(w.id);
@@ -74,9 +83,14 @@
     <div class="row want">
       <span class="name">{w.title}</span>
       <span class="muted">{w.artists.join(", ")}{#if w.checked_at}, checked {ago(w.checked_at)}{/if}</span>
-      <Button onclick={() => unwant(w)} pendingAnnouncement="Removing">
-        <span class="spinner" data-show="pending" aria-hidden="true"></span>Remove
-      </Button>
+      <div class="actions">
+        <Button aria-label="Check {w.title}" onclick={() => checkTrack(w)} pendingAnnouncement="Checking">
+          <span class="spinner" data-show="pending" aria-hidden="true"></span>Check
+        </Button>
+        <Button onclick={() => unwant(w)} pendingAnnouncement="Removing">
+          <span class="spinner" data-show="pending" aria-hidden="true"></span>Remove
+        </Button>
+      </div>
     </div>
   {:else}
     <p class="muted">Nothing wanted matches.</p>
@@ -109,7 +123,7 @@
     .want > span {
       grid-column: 1;
     }
-    .want > :global([data-slot="button"]) {
+    .want > .actions {
       grid-column: 2;
       grid-row: 1 / span 2;
     }

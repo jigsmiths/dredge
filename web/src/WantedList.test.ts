@@ -1,8 +1,16 @@
 import { render, screen } from "@testing-library/svelte";
 import userEvent from "@testing-library/user-event";
-import { expect, test, vi } from "vitest";
+import { beforeEach, expect, test, vi } from "vitest";
 import type { Wanted } from "./api";
+import { fakeApi, reset } from "./test/fake";
 import WantedList from "./WantedList.svelte";
+
+vi.mock("./api", async (orig) => ({
+  ...(await orig<typeof import("./api")>()),
+  api: (await import("./test/fake")).fakeApi,
+}));
+
+beforeEach(reset);
 
 const want = (id: number): Wanted => ({
   id,
@@ -79,6 +87,28 @@ test("starts filtered when given a query, and says when nothing matches", async 
   await user.type(screen.getByRole("searchbox", { name: "Filter" }), "zzz");
   expect(titles()).toHaveLength(0);
   expect(screen.getByText("Nothing wanted matches.")).toBeTruthy();
+});
+
+test("checks one track without checking the others", async () => {
+  const user = userEvent.setup();
+  render(WantedList, { props: props(3) });
+
+  await user.click(screen.getByRole("button", { name: "Check Track 2" }));
+
+  expect(fakeApi.checkWantedTrack.mock.calls).toEqual([[2]]);
+  expect(fakeApi.checkWanted).not.toHaveBeenCalled();
+});
+
+test("says why a track could not be checked", async () => {
+  const user = userEvent.setup();
+  const p = props(1);
+  const gone = new Error("wanted track not found");
+  fakeApi.checkWantedTrack.mockRejectedValue(gone);
+  render(WantedList, { props: p });
+
+  await user.click(screen.getByRole("button", { name: "Check Track 1" }));
+
+  expect(p.onfail).toHaveBeenCalledWith(gone);
 });
 
 test("has no show more button when everything fits on one page", () => {
