@@ -35,6 +35,29 @@ func TestFindReturnsSongsInOrder(t *testing.T) {
 	}
 }
 
+func TestFindPutsTheMostViewedSongFirstAcrossPages(t *testing.T) {
+	pages := map[string]string{
+		"1": `{"response":{"hits":[
+			{"type":"song","result":{"title":"Every Single Night","primary_artist":{"name":"Fiona Apple"},"stats":{"pageviews":166726}}},
+			{"type":"song","result":{"title":"Every Single Night","primary_artist":{"name":"Norde"}}}]}}`,
+		"2": `{"response":{"hits":[
+			{"type":"song","result":{"title":"Nicole Kidman","primary_artist":{"name":"ADÉLA"},"stats":{"pageviews":1991245}}}]}}`,
+	}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(pages[r.URL.Query().Get("page")]))
+	}))
+	defer srv.Close()
+
+	songs, err := New(srv.URL, "tok", srv.Client()).Find(context.Background(), "every single night", 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []Song{{Title: "Nicole Kidman", Artist: "ADÉLA"}, {Title: "Every Single Night", Artist: "Fiona Apple"}}
+	if !reflect.DeepEqual(songs, want) {
+		t.Errorf("songs = %+v, want %+v", songs, want)
+	}
+}
+
 func TestFindReportsBadStatus(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusUnauthorized)
