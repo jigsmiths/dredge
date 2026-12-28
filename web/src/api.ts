@@ -45,11 +45,15 @@ export type Wanted = {
   checked_at?: string;
 };
 
-export type Hit ={ isrc: string; title: string; artists: string[]; duration_ms: number; lyric_match?: string };
+export type SearchStatus =
+  | { status: "new" | "have" | "wanted" }
+  | { status: "downloaded" | "downloading" | "queued"; job_id: number };
+
+export type Hit = { isrc: string; title: string; artists: string[]; duration_ms: number; lyric_match?: string } & SearchStatus;
 
 export type SearchBy = "title" | "lyrics";
 
-export type Song = { title: string; artist: string };
+export type Song = { title: string; artist: string } & SearchStatus;
 
 export type LyricHits = { hits: Hit[]; not_in_catalogue: Song[] };
 
