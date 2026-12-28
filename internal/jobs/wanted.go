@@ -177,7 +177,6 @@ func (s *Store) ForgetWantedRecommendations(ctx context.Context, currentPlaylist
 	return int(n), err
 }
 
-// CheckedWanted records a look that did not find the track.
 func (s *Store) CheckedWanted(ctx context.Context, id int64, reason string) error {
 	_, err := s.db.ExecContext(ctx, `UPDATE wanted SET checked_at = ?, reason = ? WHERE id = ?`, unix(time.Now()), reason, id)
 	return err
@@ -193,13 +192,13 @@ func (s *Store) HoldLossy(ctx context.Context, id int64, path, reason string) er
 	return err
 }
 
-func (s *Store) holdingMP3(ctx context.Context, key string) (Wanted, bool, error) {
+func (s *Store) wantedByKey(ctx context.Context, key string) (Wanted, bool, error) {
 	ws, err := s.ListWanted(ctx)
 	if err != nil {
 		return Wanted{}, false, err
 	}
 	for _, w := range ws {
-		if w.key == key && w.LossyPath != "" {
+		if w.key == key {
 			return w, true, nil
 		}
 	}
