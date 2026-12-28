@@ -45,8 +45,8 @@ func TestSearchByLyricsNamesTheSongItFoundAndTheOnesItLacks(t *testing.T) {
 	if hits, _ := j["hits"].([]any); len(hits) != 2 {
 		t.Errorf("hits = %v", j["hits"])
 	}
-	if !strings.Contains(raw, `"missing":[{"title":"Nicole Kidman","artist":"ADÉLA"}]`) {
-		t.Errorf("missing not listed: %s", raw)
+	if !strings.Contains(raw, `"not_in_catalogue":[{"title":"Nicole Kidman","artist":"ADÉLA"}]`) {
+		t.Errorf("song not in the catalogue is not listed: %s", raw)
 	}
 	if code, _, _ := call(t, h, "GET", "/api/search?q=boom&by=lyrics", ""); code != http.StatusBadGateway {
 		t.Errorf("genius failure = %d, want 502", code)

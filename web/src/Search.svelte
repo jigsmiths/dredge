@@ -14,7 +14,7 @@
 
   let link = $state("");
   let hits = $state<Hit[] | null>(null);
-  let missing = $state<Song[]>([]);
+  let notInCatalogue = $state<Song[]>([]);
   let wantedSongs = $state<string[]>([]);
   const songKey = (s: Song) => `${s.artist} - ${s.title}`;
   let searched = $state("");
@@ -41,10 +41,10 @@
         location.hash = `#/jobs/${j.id}`;
       } else {
         if (byLyrics) {
-          ({ hits, missing } = await api.searchLyrics(text));
+          ({ hits, not_in_catalogue: notInCatalogue } = await api.searchLyrics(text));
         } else {
           hits = await api.search(text);
-          missing = [];
+          notInCatalogue = [];
         }
         wantedSongs = [];
         searched = text;
@@ -145,7 +145,7 @@
     {:else}
       <p class="muted">Nothing downloadable found.</p>
     {/each}
-    {#each missing as s (songKey(s))}
+    {#each notInCatalogue as s (songKey(s))}
       <div class="row hit">
         <span class="name">{s.title}</span>
         <span class="muted">{s.artist} · <span>Not downloadable yet</span></span>

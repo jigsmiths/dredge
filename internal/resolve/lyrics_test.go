@@ -54,8 +54,8 @@ func TestByLyricsReportsSongsTheCatalogueLacks(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := []genius.Song{{Title: "Nicole Kidman", Artist: "ADÉLA"}}; !reflect.DeepEqual(res.Missing, want) {
-		t.Errorf("missing = %+v, want %+v", res.Missing, want)
+	if want := []genius.Song{{Title: "Nicole Kidman", Artist: "ADÉLA"}}; !reflect.DeepEqual(res.NotInCatalogue, want) {
+		t.Errorf("not in catalogue = %+v, want %+v", res.NotInCatalogue, want)
 	}
 	if len(res.Hits) != 1 || res.Hits[0].ISRC != "A1" {
 		t.Errorf("hits = %+v, want only A1", res.Hits)

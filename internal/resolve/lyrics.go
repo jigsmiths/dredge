@@ -31,8 +31,8 @@ type LyricHit struct {
 }
 
 type LyricResult struct {
-	Hits    []LyricHit
-	Missing []genius.Song // fit the lyrics but are not in the catalogue
+	Hits           []LyricHit
+	NotInCatalogue []genius.Song
 }
 
 func ByLyrics(ctx context.Context, f LyricFinder, s Searcher, snippet string) (LyricResult, error) {
@@ -60,7 +60,7 @@ func ByLyrics(ctx context.Context, f LyricFinder, s Searcher, snippet string) (L
 			}
 		}
 		if !found {
-			res.Missing = append(res.Missing, song)
+			res.NotInCatalogue = append(res.NotInCatalogue, song)
 		}
 	}
 	return res, nil

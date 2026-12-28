@@ -38,7 +38,7 @@ func searchCommand(ctx context.Context, e *env, args []string) error {
 	hits := res.Hits
 	if len(hits) == 0 {
 		say(e.out, "no downloadable matches\n")
-		sayMissing(e, res.Missing)
+		sayNotInCatalogue(e, res.NotInCatalogue)
 		return nil
 	}
 	for i, h := range hits {
@@ -49,7 +49,7 @@ func searchCommand(ctx context.Context, e *env, args []string) error {
 		}
 		say(e.out, "\n")
 	}
-	sayMissing(e, res.Missing)
+	sayNotInCatalogue(e, res.NotInCatalogue)
 	if o.pick == 0 {
 		say(e.out, "download one with the same words and --get N\n")
 		return nil
@@ -99,7 +99,7 @@ func find(ctx context.Context, d *deps, q string, byLyrics bool) (resolve.LyricR
 	return res, nil
 }
 
-func sayMissing(e *env, songs []genius.Song) {
+func sayNotInCatalogue(e *env, songs []genius.Song) {
 	for _, s := range songs {
 		say(e.out, "not in the catalogue: %s - %s (want it from the web page)\n", s.Artist, s.Title)
 	}

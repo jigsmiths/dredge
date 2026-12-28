@@ -41,7 +41,7 @@ describe("search", () => {
   test("searches lyrics when Lyrics is pressed and names the song each hit came from", async () => {
     fakeApi.searchLyrics.mockResolvedValue({
       hits: [{ isrc: "USSM10009075", title: "Barracuda", artists: ["Heart"], duration_ms: 261933, lyric_match: "Heart - Barracuda" }],
-      missing: [],
+      not_in_catalogue: [],
     });
     const user = userEvent.setup();
     render(App);
@@ -54,7 +54,7 @@ describe("search", () => {
   });
 
   test("a lyric match the catalogue lacks can be wanted in one press", async () => {
-    fakeApi.searchLyrics.mockResolvedValue({ hits: [], missing: [{ title: "Nicole Kidman", artist: "ADÉLA" }] });
+    fakeApi.searchLyrics.mockResolvedValue({ hits: [], not_in_catalogue: [{ title: "Nicole Kidman", artist: "ADÉLA" }] });
     fakeApi.want.mockResolvedValue(undefined);
     const user = userEvent.setup();
     render(App);

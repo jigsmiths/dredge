@@ -51,7 +51,7 @@ export type SearchBy = "title" | "lyrics";
 
 export type Song = { title: string; artist: string };
 
-export type LyricHits = { hits: Hit[]; missing: Song[] };
+export type LyricHits = { hits: Hit[]; not_in_catalogue: Song[] };
 
 export type SessionStatus = { state: "none" | "valid" | "expired" | "rejected"; expires?: string };
 

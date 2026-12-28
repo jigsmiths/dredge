@@ -251,8 +251,8 @@ type song struct {
 }
 
 type lyricHits struct {
-	Hits    []hit  `json:"hits"`
-	Missing []song `json:"missing"`
+	Hits           []hit  `json:"hits"`
+	NotInCatalogue []song `json:"not_in_catalogue"`
 }
 
 // search lists the downloadable recordings for a free-text query, one per ISRC.
@@ -288,11 +288,11 @@ func (a *api) search(w http.ResponseWriter, r *http.Request) {
 		for _, h := range res.Hits {
 			out = append(out, hit{h.ISRC, h.Title, h.Artists, h.DurationMS, h.Via})
 		}
-		missing := []song{}
-		for _, s := range res.Missing {
-			missing = append(missing, song{s.Title, s.Artist})
+		lacking := []song{}
+		for _, s := range res.NotInCatalogue {
+			lacking = append(lacking, song{s.Title, s.Artist})
 		}
-		writeJSON(w, http.StatusOK, lyricHits{out, missing})
+		writeJSON(w, http.StatusOK, lyricHits{out, lacking})
 		return
 	default:
 		writeError(w, http.StatusBadRequest, "by must be title or lyrics")
