@@ -572,12 +572,8 @@ func (m *Manager) settleWanted(ctx context.Context, w Wanted, it resolve.Item) (
 			err = m.CheckedWanted(ctx, w.ID, w.Reason)
 			break
 		}
-		if _, _, err := m.submitTrack(ctx, it.Track.ISRC, it.Track.Title, it.Track.Artists, w.Origin, w.key); err != nil {
-			slog.Error("queueing a wanted track", "title", w.Title, "err", err)
-			return false
-		}
-		queued = true
-		err = m.DeleteWanted(ctx, w.ID)
+		err = m.markThenQueue(ctx, w, it.Track)
+		queued = err == nil
 	case resolve.Have:
 		m.placed(ctx, w.key, m.deps.Layout.Rel(it.Path), w.Origin, false)
 		fallthrough
@@ -593,6 +589,18 @@ func (m *Manager) settleWanted(ctx context.Context, w Wanted, it resolve.Item) (
 		slog.Error("updating a wanted track", "title", w.Title, "err", err)
 	}
 	return queued
+}
+
+func (m *Manager) markThenQueue(ctx context.Context, w Wanted, found track.Track) error {
+	if err := m.CheckedWanted(ctx, w.ID, "found, downloading"); err != nil {
+		return err
+	}
+	_, _, err := m.submitTrack(ctx, found.ISRC, found.Title, found.Artists, w.Origin, w.key)
+	if err != nil {
+		err = fmt.Errorf("queueing the download: %w", err)
+		return errors.Join(err, m.CheckedWanted(ctx, w.ID, err.Error()))
+	}
+	return nil
 }
 
 func (m *Manager) work(root context.Context, j Job) {
@@ -672,8 +680,9 @@ func (m *Manager) process(ctx context.Context, j Job) error {
 		wantMissing   bool
 		alreadyWanted trackPositions
 
+		wanted    Wanted
+		isWanted  bool
 		upgrading bool
-		mp3Held   Wanted
 	)
 	if _, picked := strings.CutPrefix(j.URL, pickedPrefix); picked {
 		rows, err := st.Tracks(ctx, j.ID)
@@ -689,10 +698,10 @@ func (m *Manager) process(ctx context.Context, j Job) error {
 		}
 		var lib resolve.Library = d.Library
 		if j.wantedKey != "" {
-			if mp3Held, upgrading, err = m.holdingMP3(ctx, j.wantedKey); err != nil {
+			if wanted, isWanted, err = m.wantedByKey(ctx, j.wantedKey); err != nil {
 				return err
 			}
-			if upgrading {
+			if upgrading = isWanted && wanted.LossyPath != ""; upgrading {
 				lib = losslessOnly{d.Library}
 			}
 		}
@@ -804,8 +813,11 @@ func (m *Manager) process(ctx context.Context, j Job) error {
 		m.addWanted(ctx, items, results, j.Origin, alreadyWanted)
 	}
 	m.record(ctx, j, items, results, wantMissing)
-	if upgrading {
-		m.replacedMP3(ctx, mp3Held, results)
+	switch {
+	case upgrading:
+		m.replacedMP3(ctx, wanted, results)
+	case isWanted:
+		m.settleDownload(ctx, wanted, items[0], results[0])
 	}
 
 	if m3uID != "" {
@@ -819,6 +831,39 @@ func (m *Manager) process(ctx context.Context, j Job) error {
 }
 
 const sessionRequiredReason = "Monochrome needs a playback session"
+
+func (m *Manager) settleDownload(ctx context.Context, w Wanted, it resolve.Item, r download.Result) {
+	stopped := ctx.Err() != nil
+	ctx = context.WithoutCancel(ctx)
+	if it.Status == resolve.Have || r.Outcome == download.Downloaded || r.Outcome == download.Exists {
+		if err := m.DeleteWanted(ctx, w.ID); err != nil && !errors.Is(err, ErrWantedNotFound) {
+			slog.Error("removing a wanted track", "title", w.Title, "err", err)
+		}
+		return
+	}
+	reason, catalogue := "the download failed", w.Catalogue
+	switch {
+	case stopped:
+		reason = "the download was stopped"
+	case r.Outcome == download.NotStocked:
+		reason, catalogue = "not stocked", CatalogueMissing
+	case r.Outcome == download.LossyOnly:
+		reason, catalogue = "lossy only", CatalogueLossy
+	case r.Outcome == download.SessionRequired:
+		reason, catalogue = sessionRequiredReason, CatalogueNeedsSession
+		m.gateCatalogue(ctx)
+		m.rejectSession(ctx)
+	case r.Err != nil:
+		reason = r.Err.Error()
+	}
+	if err := errors.Join(m.SetCatalogue(ctx, w.ID, catalogue), m.CheckedWanted(ctx, w.ID, reason)); err != nil {
+		slog.Error("updating a wanted track", "title", w.Title, "err", err)
+	}
+	if catalogue == CatalogueNeedsSession && !stopped {
+		w.Catalogue = catalogue
+		m.queueSoulseekLater([]Wanted{w})
+	}
+}
 
 func (m *Manager) addWanted(ctx context.Context, items []resolve.Item, results []download.Result, origin Origin, already trackPositions) {
 	ctx = context.WithoutCancel(ctx)
