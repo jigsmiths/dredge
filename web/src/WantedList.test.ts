@@ -47,6 +47,40 @@ test("says what lands here when nothing is wanted", () => {
   expect(screen.queryByRole("button", { name: "Check now" })).toBeNull();
 });
 
+const mixed = () => ({
+  wanted: [
+    { ...want(1), title: "Nicole Kidman", artists: ["ADÉLA"] },
+    { ...want(2), title: "Barracuda", artists: ["Heart"] },
+    ...Array.from({ length: 12 }, (_, i) => ({ ...want(i + 3), title: `Heartbeat ${i}`, artists: ["Someone"] })),
+  ],
+  onchange: vi.fn(),
+  onfail: vi.fn(),
+});
+
+test("filters by title or artist, ignoring case and accents", async () => {
+  const user = userEvent.setup();
+  render(WantedList, { props: mixed() });
+
+  await user.type(screen.getByRole("searchbox", { name: "Filter" }), "adela");
+  expect([...titles()].map((t) => t.textContent)).toEqual(["Nicole Kidman"]);
+  expect(screen.getByText("1 of 14")).toBeTruthy();
+
+  await user.clear(screen.getByRole("searchbox", { name: "Filter" }));
+  await user.type(screen.getByRole("searchbox", { name: "Filter" }), "heart");
+  expect(titles()).toHaveLength(10);
+  expect(screen.getByRole("button", { name: "Show more" })).toBeTruthy();
+});
+
+test("starts filtered when given a query, and says when nothing matches", async () => {
+  render(WantedList, { props: { ...mixed(), query: "Nicole Kidman" } });
+  expect([...titles()].map((t) => t.textContent)).toEqual(["Nicole Kidman"]);
+
+  const user = userEvent.setup();
+  await user.type(screen.getByRole("searchbox", { name: "Filter" }), "zzz");
+  expect(titles()).toHaveLength(0);
+  expect(screen.getByText("Nothing wanted matches.")).toBeTruthy();
+});
+
 test("has no show more button when everything fits on one page", () => {
   render(WantedList, { props: props(10) });
 
