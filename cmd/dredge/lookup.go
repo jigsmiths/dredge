@@ -46,20 +46,28 @@ func (l songLookup) find(ctx context.Context, t track.Track) (track.Track, bool,
 		return t, false, err
 	}
 	r, err := l.recordings.Recording(ctx, hit.MBID)
-	if err != nil || !sameSong(t, r) || r.DurationMS <= 0 && r.ISRC == "" {
+	if err != nil {
 		return t, false, err
+	}
+	if reason := mismatchReason(t, r); reason != "" {
+		slog.Info("dropped the recording ListenBrainz found, so asking Deezer", "title", t.Title, "reason", reason, "recording", hit.MBID, "found", r.Title, "note", r.Note)
+		return t, false, nil
 	}
 	t.Title, t.Artists, t.Album, t.DurationMS, t.ISRC = r.Title, r.Artists, hit.Release, r.DurationMS, r.ISRC
 	return t, true, nil
 }
 
-func sameSong(want track.Track, r musicbrainz.Recording) bool {
-	if track.NormTitle(want.Title) != track.NormTitle(r.Title) {
-		return false
-	}
+func mismatchReason(want track.Track, r musicbrainz.Recording) string {
+	switch {
+	case track.NormTitle(want.Title) != track.NormTitle(r.Title):
+		return "another title"
 	// MusicBrainz often marks a live take only in the note, not in the title
-	if track.IsOtherVersion("("+r.Note+")") && !track.IsOtherVersion(want.Title) {
-		return false
+	case track.IsOtherVersion("("+r.Note+")") && !track.IsOtherVersion(want.Title):
+		return "another version"
+	case !slices.Contains(track.NormArtists(r.Artists), track.NormArtist(want.Artists[0])):
+		return "another artist"
+	case r.DurationMS <= 0 && r.ISRC == "":
+		return "no length or ISRC"
 	}
-	return slices.Contains(track.NormArtists(r.Artists), track.NormArtist(want.Artists[0]))
+	return ""
 }
