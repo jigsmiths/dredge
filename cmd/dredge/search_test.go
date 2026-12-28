@@ -3,10 +3,12 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 
 	"github.com/jigsmiths/dredge/internal/genius"
+	"github.com/jigsmiths/dredge/internal/jobs"
 	"github.com/jigsmiths/dredge/internal/match"
 )
 
@@ -56,6 +58,41 @@ func TestSearchWithNoHitsSaysSo(t *testing.T) {
 	}
 	if !strings.Contains(r.out.String(), "no downloadable matches") {
 		t.Errorf("output:\n%s", r.out.String())
+	}
+}
+
+func TestSearchTagsWhatDredgeAlreadyHasOrWants(t *testing.T) {
+	r := newRig(t)
+	withHits(r)
+	if err := r.run("search", "barracuda", "--get", "1"); err != nil {
+		t.Fatalf("%v\n%s", err, r.out.String())
+	}
+	m := jobs.NewManager(jobs.NewStore(r.conn), jobs.Deps{})
+	if err := m.Want(context.Background(), "Barracuda (Live)", []string{"Heart"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.run("search", "barracuda"); err != nil {
+		t.Fatal(err)
+	}
+	out := r.out.String()
+	if !strings.Contains(out, "Heart - Barracuda  (4:21)  [USSM10009075]  [have]") || !strings.Contains(out, "[USXX10000001]  [wanted]") {
+		t.Errorf("output:\n%s", out)
+	}
+}
+
+func TestSearchNamesTheJobThatHoldsAHit(t *testing.T) {
+	r := newRig(t)
+	withHits(r)
+	m := jobs.NewManager(jobs.NewStore(r.conn), jobs.Deps{})
+	j, _, err := m.SubmitTrack(context.Background(), "USSM10009075", "Barracuda", []string{"Heart"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := r.run("search", "barracuda"); err != nil {
+		t.Fatal(err)
+	}
+	if want := fmt.Sprintf("[USSM10009075]  [queued, job %d]", j.ID); !strings.Contains(r.out.String(), want) {
+		t.Errorf("output is missing %q:\n%s", want, r.out.String())
 	}
 }
 

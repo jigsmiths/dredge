@@ -20,16 +20,20 @@ import (
 const plink = "https://open.spotify.com/playlist/37i9dQZF1DWXRqgorJj26U"
 
 // The manager is never started, so submitted jobs stay queued.
-func newServer(t *testing.T, key string) http.Handler {
+func newManager(t *testing.T) *jobs.Manager {
 	t.Helper()
 	conn, err := db.Connect(filepath.Join(t.TempDir(), "t.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = conn.Close() })
-	m := jobs.NewManager(jobs.NewStore(conn), jobs.Deps{})
+	return jobs.NewManager(jobs.NewStore(conn), jobs.Deps{Library: library.NewIndex(conn)})
+}
+
+func newServer(t *testing.T, key string) http.Handler {
+	t.Helper()
 	return New(Options{
-		Jobs: m, APIKey: key, Search: fakeSearch{}, Lyrics: resolve.LyricsOff{}, Version: "1.2.3",
+		Jobs: newManager(t), APIKey: key, Search: fakeSearch{}, Lyrics: resolve.LyricsOff{}, Version: "1.2.3",
 		Scan: func(context.Context) (library.ScanStats, error) { return library.ScanStats{Files: 7, Indexed: 2}, nil },
 	})
 }
