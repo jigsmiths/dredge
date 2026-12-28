@@ -142,6 +142,16 @@ func TestSearchByLyricsNamesTheSongsTheCatalogueLacks(t *testing.T) {
 	if out := r.out.String(); !strings.Contains(out, "no downloadable matches") || !strings.Contains(out, "not in the catalogue: ADÉLA - Nicole Kidman") {
 		t.Errorf("only missing songs:\n%s", out)
 	}
+
+	if err := jobs.NewManager(jobs.NewStore(r.conn), jobs.Deps{}).Want(context.Background(), "Nicole Kidman", []string{"ADÉLA"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.run("search", "--lyrics", "every single night"); err != nil {
+		t.Fatal(err)
+	}
+	if out := r.out.String(); !strings.Contains(out, "not in the catalogue: ADÉLA - Nicole Kidman  [wanted]") {
+		t.Errorf("a wanted song is not tagged:\n%s", out)
+	}
 }
 
 func TestSearchByLyricsListsTheSongsAndDownloadsThePick(t *testing.T) {

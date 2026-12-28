@@ -4,10 +4,14 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/jigsmiths/dredge/internal/db"
 	"github.com/jigsmiths/dredge/internal/genius"
+	"github.com/jigsmiths/dredge/internal/jobs"
+	"github.com/jigsmiths/dredge/internal/library"
 	"github.com/jigsmiths/dredge/internal/match"
 )
 
@@ -73,6 +77,21 @@ func TestSearchByLyricsSaysASongIsAlreadyWanted(t *testing.T) {
 	_, _, raw := call(t, h, "GET", "/api/search?q=every+single+night&by=lyrics", "")
 	if !strings.Contains(raw, `{"title":"Nicole Kidman","artist":"ADÉLA","status":"wanted"}`) || !strings.Contains(raw, `"status":"new"`) {
 		t.Errorf("search: %s", raw)
+	}
+}
+
+func TestSearchFailsWhenItCannotReadTheJobs(t *testing.T) {
+	conn, err := db.Connect(filepath.Join(t.TempDir(), "t.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := jobs.NewManager(jobs.NewStore(conn), jobs.Deps{Library: library.NewIndex(conn)})
+	_ = conn.Close()
+	h := New(Options{Jobs: m, Search: lyricSearch{}, Lyrics: fakeLyrics{}})
+	for _, q := range []string{"barracuda", "every+single+night&by=lyrics"} {
+		if code, _, raw := call(t, h, "GET", "/api/search?q="+q, ""); code != http.StatusInternalServerError {
+			t.Errorf("%s: %d %s", q, code, raw)
+		}
 	}
 }
 
