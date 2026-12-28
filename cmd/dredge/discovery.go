@@ -2,17 +2,14 @@ package main
 
 import (
 	"context"
+	"log/slog"
 	"slices"
 
 	"github.com/jigsmiths/dredge/internal/track"
 )
 
-type deezerLinks interface {
-	DeezerArtists(ctx context.Context, artistMBID string) ([]string, error)
-}
-
-type topTracks interface {
-	TopTracks(ctx context.Context, deezerArtistID string) ([]track.Track, error)
+type artistTops interface {
+	ArtistTopTracks(ctx context.Context, artistMBID string) ([]track.Track, error)
 }
 
 type releaseTracks interface {
@@ -23,16 +20,14 @@ type albumRanks interface {
 	AlbumRanks(ctx context.Context, isrc string) (map[string]int, error)
 }
 
-type artistTracks struct {
-	links    deezerLinks
-	tops     topTracks
+type catalogue struct {
+	artistTops
 	releases releaseTracks
 	ranks    albumRanks
 }
 
-// ReleaseTracks returns the release's tracks, the most played on Deezer first.
-func (a artistTracks) ReleaseTracks(ctx context.Context, releaseMBID string) ([]track.Track, error) {
-	ts, err := a.releases.ReleaseTracks(ctx, releaseMBID)
+func (c catalogue) ReleaseTracks(ctx context.Context, releaseMBID string) ([]track.Track, error) {
+	ts, err := c.releases.ReleaseTracks(ctx, releaseMBID)
 	if err != nil || len(ts) < 2 {
 		return ts, err
 	}
@@ -40,21 +35,38 @@ func (a artistTracks) ReleaseTracks(ctx context.Context, releaseMBID string) ([]
 	if i < 0 {
 		return ts, nil
 	}
-	ranks, err := a.ranks.AlbumRanks(ctx, ts[i].ISRC)
+	ranks, err := c.ranks.AlbumRanks(ctx, ts[i].ISRC)
 	if err != nil {
-		return nil, err
+		if ctx.Err() != nil {
+			return nil, err
+		}
+		slog.Warn("cannot rank a release's tracks, so keeping their order", "release", releaseMBID, "err", err)
+		return ts, nil
 	}
 	slices.SortStableFunc(ts, func(x, y track.Track) int { return ranks[y.ISRC] - ranks[x.ISRC] })
 	return ts, nil
 }
 
-func (a artistTracks) ArtistTopTracks(ctx context.Context, artistMBID string) ([]track.Track, error) {
-	ids, err := a.links.DeezerArtists(ctx, artistMBID)
+type deezerLinks interface {
+	DeezerArtists(ctx context.Context, artistMBID string) ([]string, error)
+}
+
+type topTracks interface {
+	TopTracks(ctx context.Context, deezerArtistID string) ([]track.Track, error)
+}
+
+type deezerTops struct {
+	links deezerLinks
+	tops  topTracks
+}
+
+func (d deezerTops) ArtistTopTracks(ctx context.Context, artistMBID string) ([]track.Track, error) {
+	ids, err := d.links.DeezerArtists(ctx, artistMBID)
 	if err != nil {
 		return nil, err
 	}
 	for _, id := range ids {
-		ts, err := a.tops.TopTracks(ctx, id)
+		ts, err := d.tops.TopTracks(ctx, id)
 		if err != nil {
 			return nil, err
 		}

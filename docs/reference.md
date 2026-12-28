@@ -56,7 +56,7 @@ A job or wanted track with `"origin": "recommendation"` exists for a recommendat
 
 ## The wanted list
 
-Tracks from a link that end `no_match` or `not_stocked` go on a wanted list, which the web page shows. You can add a song that search did not find by title and artist, below the results. dredge looks the song up in Deezer's public catalogue for its exact title, length and ISRC, and later takes the recording with that ISRC. If Deezer has no single match, dredge keeps the song as typed. The song then stays wanted as `ambiguous` if the catalogue later has several versions.
+Tracks from a link that end `no_match` or `not_stocked` go on a wanted list, which the web page shows. You can add a song that search did not find by title and artist, below the results. dredge looks the song up for its exact title, length and ISRC, and later takes the recording with that ISRC. With `DREDGE_LISTENBRAINZ_TOKEN` set, ListenBrainz finds the recording and MusicBrainz gives its details. dredge drops that answer when the title or artist differs from yours, or when it is a live or other version you did not ask for. It then asks Deezer's public catalogue, as it does without the token. If Deezer has no single match either, dredge keeps the song as typed. The song then stays wanted as `ambiguous` if the catalogue later has several versions.
 
 `serve` looks for wanted tracks again at the interval set on the settings page, or only on request when the schedule is switched off there. Until they are saved, `DREDGE_WANT_INTERVAL` sets both, with `0` for off. It queues a track the catalogue now has as a picked track, drops a track the library now has, and leaves the rest for the next look. A `lossy_only` track goes on the list too, but dredge looks for it only on Soulseek, because the catalogue would serve the same AAC again.
 
@@ -84,14 +84,14 @@ dredge deletes a Navidrome playlist it made when its user is removed, gets anoth
 
 ### Weekly Discovery
 
-The first check of each week builds a user's new `weekly-discovery` playlist, and needs no key for it. A week starts on Monday at 00:00 UTC, whatever day the last playlist was made:
+The first check of each week builds a user's new `weekly-discovery` playlist. A week starts on Monday at 00:00 UTC, whatever day the last playlist was made:
 
 1. It reads the user's ListenBrainz listens of the last 90 days and takes the 10 artists they played most in the last 30.
 2. It asks ListenBrainz for artists similar to each of those, in turn, and leaves out every artist the user played in the last 90 days. Artists in the user's mixes of the last 4 weeks come last.
-3. For each artist, MusicBrainz gives the artist's Deezer page, so no artist is matched by name. dredge picks one of the artist's five most played Deezer tracks, more often a better known one. It skips live, remix and other versions, songs the library already has and songs it suggested to the user before.
+3. With `DREDGE_LISTENBRAINZ_TOKEN` set, ListenBrainz gives each artist's most played tracks. Without it, dredge takes them from the Deezer page that MusicBrainz links for the artist. dredge never matches an artist by name. dredge picks one of the five most played, more often a better known one. It skips live, remix and other versions, songs the library already has and songs it suggested to the user before.
 4. It stops at 50 tracks, and queues the playlist like a pasted ListenBrainz one.
 
-The picks are the same all week for a user, so a second check that week changes nothing. MusicBrainz answers once a second, so building one takes a minute or two.
+The picks are the same all week for a user, so a second check that week changes nothing. dredge looks up one artist at a time, so building a playlist takes a few minutes.
 
 ### Release Radar
 
@@ -100,7 +100,7 @@ The first check of each week, from Monday at 00:00 UTC, builds a user's new `rel
 1. It asks ListenBrainz for everything that came out in the last 30 days, once for all users, and keeps the releases by artists the user played in the last 90 days.
 2. It adds the releases by artists similar to the 25 the user played most, taking each of those 25 in turn, and never an artist the user already played.
 3. It keeps albums, EPs and singles, and leaves out compilations, live sets, remixes, soundtracks and other versions. The releases of the artists the user plays most come first, and those of similar artists last.
-4. MusicBrainz gives each release's tracks with their ISRCs. From an album or EP dredge takes the track played most on Deezer, found by ISRC, so no track is matched by name. It skips songs the library already has and songs it suggested to the user before.
+4. MusicBrainz gives each release's tracks with their ISRCs. From an album or EP dredge takes the track played most on Deezer, found by ISRC, so no track is matched by name. If Deezer returns an error, dredge goes through the tracks in the release's own order. After a timeout it does so for 10 minutes without asking Deezer. It skips songs the library already has and songs it suggested to the user before.
 5. It takes at most two releases of a played artist and one of a similar artist, and stops at 50 tracks or 80 releases.
 
 When nothing new is out, the previous playlist stays the current one.
