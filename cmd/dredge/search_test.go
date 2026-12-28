@@ -87,6 +87,26 @@ type fakeLyrics []genius.Song
 
 func (f fakeLyrics) Find(context.Context, string, int) ([]genius.Song, error) { return f, nil }
 
+func TestSearchByLyricsNamesTheSongsTheCatalogueLacks(t *testing.T) {
+	r := newRig(t)
+	r.lyrics = fakeLyrics{{Title: "barracuda", Artist: "Heart"}, {Title: "Nicole Kidman", Artist: "ADÉLA"}}
+	if err := r.run("search", "--lyrics", "every single night"); err != nil {
+		t.Fatal(err)
+	}
+	out := r.out.String()
+	if !strings.Contains(out, "1  Heart - Barracuda") || !strings.Contains(out, "not in the catalogue: ADÉLA - Nicole Kidman") {
+		t.Errorf("output:\n%s", out)
+	}
+
+	r.lyrics = fakeLyrics{{Title: "Nicole Kidman", Artist: "ADÉLA"}}
+	if err := r.run("search", "--lyrics", "every single night"); err != nil {
+		t.Fatal(err)
+	}
+	if out := r.out.String(); !strings.Contains(out, "no downloadable matches") || !strings.Contains(out, "not in the catalogue: ADÉLA - Nicole Kidman") {
+		t.Errorf("only missing songs:\n%s", out)
+	}
+}
+
 func TestSearchByLyricsListsTheSongsAndDownloadsThePick(t *testing.T) {
 	r := newRig(t)
 	r.lyrics = fakeLyrics{{Title: "barracuda", Artist: "Heart"}}

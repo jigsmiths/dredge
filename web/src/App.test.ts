@@ -39,17 +39,33 @@ describe("search", () => {
   });
 
   test("searches lyrics when Lyrics is pressed and names the song each hit came from", async () => {
-    fakeApi.search.mockResolvedValue([
-      { isrc: "USSM10009075", title: "Barracuda", artists: ["Heart"], duration_ms: 261933, lyric_match: "Heart - Barracuda" },
-    ]);
+    fakeApi.searchLyrics.mockResolvedValue({
+      hits: [{ isrc: "USSM10009075", title: "Barracuda", artists: ["Heart"], duration_ms: 261933, lyric_match: "Heart - Barracuda" }],
+      not_in_catalogue: [],
+    });
     const user = userEvent.setup();
     render(App);
     await user.click(await screen.findByRole("button", { name: "Lyrics" }));
     await user.type(screen.getByRole("textbox", { name: "Lyrics" }), "you lying so low");
     await user.click(screen.getByRole("button", { name: "Search" }));
 
-    expect(fakeApi.search).toHaveBeenCalledWith("you lying so low", "lyrics");
+    expect(fakeApi.searchLyrics).toHaveBeenCalledWith("you lying so low");
     expect(await screen.findByText("Lyrics of Heart - Barracuda")).toBeTruthy();
+  });
+
+  test("a lyric match the catalogue lacks can be wanted in one press", async () => {
+    fakeApi.searchLyrics.mockResolvedValue({ hits: [], not_in_catalogue: [{ title: "Nicole Kidman", artist: "ADÉLA" }] });
+    fakeApi.want.mockResolvedValue(undefined);
+    const user = userEvent.setup();
+    render(App);
+    await user.click(await screen.findByRole("button", { name: "Lyrics" }));
+    await user.type(screen.getByRole("textbox", { name: "Lyrics" }), "every single night");
+    await user.click(screen.getByRole("button", { name: "Search" }));
+
+    expect(await screen.findByText("Not downloadable yet")).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Want ADÉLA - Nicole Kidman" }));
+    expect(fakeApi.want).toHaveBeenCalledWith("Nicole Kidman", "ADÉLA");
+    expect(await screen.findByText("On the wanted list")).toBeTruthy();
   });
 
   test("the wanted form has labelled Title and Artist fields filled from the query", async () => {

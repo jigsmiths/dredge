@@ -33,14 +33,20 @@ func (fakeLyrics) Find(_ context.Context, snippet string, _ int) ([]genius.Song,
 	if snippet == "boom" {
 		return nil, errors.New("genius down")
 	}
-	return []genius.Song{{Title: "barracuda", Artist: "Heart"}}, nil
+	return []genius.Song{{Title: "barracuda", Artist: "Heart"}, {Title: "Nicole Kidman", Artist: "ADÉLA"}}, nil
 }
 
-func TestSearchByLyricsNamesTheSongItFound(t *testing.T) {
+func TestSearchByLyricsNamesTheSongItFoundAndTheOnesItLacks(t *testing.T) {
 	h := New(Options{Search: lyricSearch{}, Lyrics: fakeLyrics{}})
-	code, _, raw := call(t, h, "GET", "/api/search?q=running+in+the+night&by=lyrics", "")
+	code, j, raw := call(t, h, "GET", "/api/search?q=running+in+the+night&by=lyrics", "")
 	if code != http.StatusOK || strings.Count(raw, `"USSM10009075"`) != 1 || !strings.Contains(raw, `"lyric_match":"Heart - barracuda"`) {
 		t.Errorf("search: %d %s", code, raw)
+	}
+	if hits, _ := j["hits"].([]any); len(hits) != 2 {
+		t.Errorf("hits = %v", j["hits"])
+	}
+	if !strings.Contains(raw, `"not_in_catalogue":[{"title":"Nicole Kidman","artist":"ADÉLA"}]`) {
+		t.Errorf("song not in the catalogue is not listed: %s", raw)
 	}
 	if code, _, _ := call(t, h, "GET", "/api/search?q=boom&by=lyrics", ""); code != http.StatusBadGateway {
 		t.Errorf("genius failure = %d, want 502", code)

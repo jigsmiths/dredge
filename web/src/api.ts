@@ -49,6 +49,10 @@ export type Hit ={ isrc: string; title: string; artists: string[]; duration_ms: 
 
 export type SearchBy = "title" | "lyrics";
 
+export type Song = { title: string; artist: string };
+
+export type LyricHits = { hits: Hit[]; not_in_catalogue: Song[] };
+
 export type SessionStatus = { state: "none" | "valid" | "expired" | "rejected"; expires?: string };
 
 export type RecUser = { id: number; navidrome_user: string; listenbrainz_user: string; follow: string[] };
@@ -122,8 +126,8 @@ export const api = {
   list: () => call<Job[]>("GET", "/jobs"),
   get: (id: number, since = 0) => call<JobDetail>("GET", `/jobs/${id}?since=${since}`),
   submit: (url: string) => call<Job>("POST", "/jobs", { url }),
-  search: (q: string, by: SearchBy = "title") =>
-    call<Hit[]>("GET", `/search?q=${encodeURIComponent(q)}&by=${by}`),
+  search: (q: string) => call<Hit[]>("GET", `/search?q=${encodeURIComponent(q)}`),
+  searchLyrics: (q: string) => call<LyricHits>("GET", `/search?q=${encodeURIComponent(q)}&by=lyrics`),
   submitTrack: (h: Hit) =>
     call<Job>("POST", "/jobs", { isrc: h.isrc, title: h.title, artists: h.artists }),
   retry: (id: number) => call<Job>("POST", `/jobs/${id}/retry`),

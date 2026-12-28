@@ -30,25 +30,38 @@ type LyricHit struct {
 	Via string
 }
 
-func ByLyrics(ctx context.Context, f LyricFinder, s Searcher, snippet string) ([]LyricHit, error) {
+type LyricResult struct {
+	Hits           []LyricHit
+	NotInCatalogue []genius.Song
+}
+
+func ByLyrics(ctx context.Context, f LyricFinder, s Searcher, snippet string) (LyricResult, error) {
 	songs, err := f.Find(ctx, snippet, lyricSongs)
 	if err != nil {
-		return nil, err
+		return LyricResult{}, err
 	}
 	seen := map[string]bool{}
-	var out []LyricHit
+	var res LyricResult
 	for _, song := range songs {
 		cands, err := s.Search(ctx, song.Artist+" "+song.Title, perSongResults)
 		if err != nil {
-			return nil, err
+			return LyricResult{}, err
 		}
 		want := track.NormTitle(song.Title)
+		found := false
 		for _, c := range cands {
-			if !seen[c.ISRC] && strings.Contains(track.NormTitle(c.Title), want) {
+			if !strings.Contains(track.NormTitle(c.Title), want) {
+				continue
+			}
+			found = true
+			if !seen[c.ISRC] {
 				seen[c.ISRC] = true
-				out = append(out, LyricHit{c, song.Artist + " - " + song.Title})
+				res.Hits = append(res.Hits, LyricHit{c, song.Artist + " - " + song.Title})
 			}
 		}
+		if !found {
+			res.NotInCatalogue = append(res.NotInCatalogue, song)
+		}
 	}
-	return out, nil
+	return res, nil
 }

@@ -245,6 +245,16 @@ type hit struct {
 	LyricMatch string   `json:"lyric_match,omitempty"`
 }
 
+type song struct {
+	Title  string `json:"title"`
+	Artist string `json:"artist"`
+}
+
+type lyricHits struct {
+	Hits           []hit  `json:"hits"`
+	NotInCatalogue []song `json:"not_in_catalogue"`
+}
+
 // search lists the downloadable recordings for a free-text query, one per ISRC.
 func (a *api) search(w http.ResponseWriter, r *http.Request) {
 	q := strings.TrimSpace(r.URL.Query().Get("q"))
@@ -265,7 +275,7 @@ func (a *api) search(w http.ResponseWriter, r *http.Request) {
 			out = append(out, hit{c.ISRC, c.Title, c.Artists, c.DurationMS, ""})
 		}
 	case "lyrics":
-		hits, err := resolve.ByLyrics(r.Context(), a.Lyrics, a.Search, q)
+		res, err := resolve.ByLyrics(r.Context(), a.Lyrics, a.Search, q)
 		if errors.Is(err, resolve.ErrLyricsOff) {
 			writeError(w, http.StatusBadRequest, err.Error())
 			return
@@ -275,9 +285,15 @@ func (a *api) search(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusBadGateway, "the lyrics could not be searched")
 			return
 		}
-		for _, h := range hits {
+		for _, h := range res.Hits {
 			out = append(out, hit{h.ISRC, h.Title, h.Artists, h.DurationMS, h.Via})
 		}
+		lacking := []song{}
+		for _, s := range res.NotInCatalogue {
+			lacking = append(lacking, song{s.Title, s.Artist})
+		}
+		writeJSON(w, http.StatusOK, lyricHits{out, lacking})
+		return
 	default:
 		writeError(w, http.StatusBadRequest, "by must be title or lyrics")
 		return
