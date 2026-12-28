@@ -14,6 +14,7 @@ export const fakeApi = {
   wanted: vi.fn(),
   want: vi.fn(),
   checkWanted: vi.fn(),
+  checkWantedTrack: vi.fn(),
   unwant: vi.fn(),
   recs: vi.fn<() => Promise<RecConfig>>(),
   recStatus: vi.fn<() => Promise<RecStatus>>(),

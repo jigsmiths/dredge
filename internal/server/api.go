@@ -87,6 +87,7 @@ func (a *api) routes(r chi.Router) {
 	r.Post("/wanted/check", a.checkWanted)
 	r.Get("/wanted/settings", a.wantSettings)
 	r.Put("/wanted/settings", a.saveWantSettings)
+	r.Post("/wanted/{id}/check", a.checkWantedTrack)
 	r.Delete("/wanted/{id}", a.unwant)
 	r.Get("/monochrome/session", a.session)
 	r.Put("/monochrome/session", a.saveSession)
@@ -179,6 +180,20 @@ func (a *api) clearSession(w http.ResponseWriter, r *http.Request) {
 
 func (a *api) checkWanted(w http.ResponseWriter, _ *http.Request) {
 	a.Jobs.CheckWanted()
+	w.WriteHeader(http.StatusAccepted)
+}
+
+func (a *api) checkWantedTrack(w http.ResponseWriter, r *http.Request) {
+	id, err := strconv.ParseInt(chi.URLParam(r, "id"), 10, 64)
+	if err == nil {
+		err = a.Jobs.CheckWantedTrack(r.Context(), id)
+	} else {
+		err = jobs.ErrWantedNotFound
+	}
+	if err != nil {
+		fail(w, err)
+		return
+	}
 	w.WriteHeader(http.StatusAccepted)
 }
 

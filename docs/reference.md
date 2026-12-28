@@ -32,6 +32,7 @@ With `DREDGE_API_KEY` set, send `X-Api-Key` on `/api` calls. `/health` and the w
 | `GET /api/wanted` | tracks the catalogue did not have, newest first |
 | `POST /api/wanted` | `{"title", "artists"}` to want a song search did not find; 201 |
 | `POST /api/wanted/check` | look for every wanted track now; 202 |
+| `POST /api/wanted/{id}/check` | look for one wanted track now, ahead of the others waiting for Soulseek; 202 |
 | `GET /api/wanted/settings` | `scheduled`, whether wanted tracks are looked for again on their own, and `check_interval`, how often |
 | `PUT /api/wanted/settings` | `{"scheduled", "check_interval"}`; the interval is at least `5m` |
 | `DELETE /api/wanted/{id}` | stop looking for a track |
