@@ -144,6 +144,19 @@ describe("the Wanted tab", () => {
     expect(await screen.findByText("Orbiter")).toBeTruthy();
   });
 
+  test("a link with a query opens the wanted page filtered to it", async () => {
+    fakeApi.wanted.mockResolvedValue([
+      ...wanted,
+      { id: 9, title: "Nicole Kidman", artists: ["ADÉLA"], added_at: "2026-12-01T10:00:00Z" },
+    ]);
+    location.hash = "#/wanted?q=Nicole%20Kidman";
+    render(App);
+
+    expect(await screen.findByText("Nicole Kidman")).toBeTruthy();
+    expect(screen.queryByText("Orbiter")).toBeNull();
+    expect(screen.getByRole("searchbox", { name: "Filter" })).toHaveProperty("value", "Nicole Kidman");
+  });
+
   test("shows why a track could not be removed", async () => {
     fakeApi.wanted.mockResolvedValue(wanted);
     fakeApi.unwant.mockRejectedValue(new Error("internal error"));
