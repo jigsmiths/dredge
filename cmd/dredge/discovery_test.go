@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"reflect"
 	"testing"
 
@@ -19,7 +20,7 @@ type fakeTops map[string][]track.Track
 func (f fakeTops) TopTracks(_ context.Context, id string) ([]track.Track, error) { return f[id], nil }
 
 func TestArtistTopTracksUsesTheFirstLinkedDeezerArtistWithTracks(t *testing.T) {
-	a := artistTracks{
+	a := deezerTops{
 		links: fakeLinks{"air": {"5102926", "369"}},
 		tops:  fakeTops{"369": {{Title: "Sexy Boy", Artists: []string{"Air"}}}},
 	}
@@ -58,7 +59,7 @@ func trackTitles(ts []track.Track) []string {
 
 func TestReleaseTracksPutsTheMostPlayedOnDeezerFirst(t *testing.T) {
 	ranks := &fakeRanks{byISRC: map[string]map[string]int{"B": {"B": 10, "C": 900, "D": 40}}}
-	a := artistTracks{
+	a := catalogue{
 		releases: fakeReleases{
 			"album":   {{Title: "Intro"}, {Title: "Opener", ISRC: "B"}, {Title: "Hit", ISRC: "C"}, {Title: "Deep Cut", ISRC: "D"}},
 			"single":  {{Title: "Only", ISRC: "S"}},
@@ -76,5 +77,27 @@ func TestReleaseTracksPutsTheMostPlayedOnDeezerFirst(t *testing.T) {
 	ranks.asked = nil
 	if got, err := a.ReleaseTracks(context.Background(), "single"); err != nil || len(got) != 1 || len(ranks.asked) != 0 {
 		t.Errorf("a single needs no ranking: %q, %v, asked %q", trackTitles(got), err, ranks.asked)
+	}
+}
+
+type brokenRanks struct{}
+
+func (brokenRanks) AlbumRanks(ctx context.Context, _ string) (map[string]int, error) {
+	return nil, errors.Join(errors.New("deezer: HTTP 403"), ctx.Err())
+}
+
+func TestReleaseTracksKeepsTheirOrderWhenRankingFails(t *testing.T) {
+	a := catalogue{
+		releases: fakeReleases{"album": {{Title: "Opener", ISRC: "B"}, {Title: "Hit", ISRC: "C"}}},
+		ranks:    brokenRanks{},
+	}
+	got, err := a.ReleaseTracks(context.Background(), "album")
+	if err != nil || !reflect.DeepEqual(trackTitles(got), []string{"Opener", "Hit"}) {
+		t.Errorf("got %q, %v", trackTitles(got), err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, err := a.ReleaseTracks(ctx, "album"); !errors.Is(err, context.Canceled) {
+		t.Errorf("err = %v, want the cancellation", err)
 	}
 }

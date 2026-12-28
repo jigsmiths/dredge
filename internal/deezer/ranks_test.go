@@ -2,6 +2,7 @@ package deezer
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -39,6 +40,14 @@ func TestAlbumRanksOfTheAlbumHoldingAnISRC(t *testing.T) {
 	}
 	if want := map[string]int{"GBCPB2602217": 321702, "GBCPB2602218": 402118}; !reflect.DeepEqual(got, want) {
 		t.Errorf("ranks = %v, want %v", got, want)
+	}
+}
+
+func TestAlbumRanksReportsATimeout(t *testing.T) {
+	c := ranksServer(t)
+	c.timeout = time.Nanosecond
+	if _, err := c.AlbumRanks(context.Background(), "GBCPB2602217"); !errors.Is(err, context.DeadlineExceeded) {
+		t.Errorf("err = %v, want context.DeadlineExceeded", err)
 	}
 }
 

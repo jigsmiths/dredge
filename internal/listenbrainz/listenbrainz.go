@@ -71,6 +71,8 @@ type Playlist struct {
 }
 
 type Client struct {
+	Token string // a user token, sent to the API but not to labs; ArtistTopTracks and FindRecording need it
+
 	api   string
 	labs  string
 	http  *http.Client
@@ -210,12 +212,17 @@ func (c *Client) try(ctx context.Context, method, u string, body []byte, out any
 	if body != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}
+	if c.Token != "" && strings.HasPrefix(u, c.api+"/") {
+		req.Header.Set("Authorization", "Token "+c.Token)
+	}
 	resp, err := c.http.Do(req)
 	if err != nil {
 		return true, time.Second, fmt.Errorf("listenbrainz: %w", err)
 	}
 	defer func() { _ = resp.Body.Close() }()
 	switch {
+	case resp.StatusCode == http.StatusUnauthorized:
+		return false, 0, errors.New("listenbrainz: the user token is missing or was refused")
 	case resp.StatusCode == http.StatusNotFound:
 		return false, 0, errNotFound
 	case resp.StatusCode == http.StatusTooManyRequests:
