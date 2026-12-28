@@ -24,6 +24,7 @@
   let firstRequestSettled = $state(false);
   let selected = $state<number | null>(null);
   let tab = $state("downloads");
+  let wantedQuery = $state("");
   let version = $state("");
   let handoff = $state("");
   let renewing = $state(false);
@@ -50,7 +51,9 @@
     handoff = takeSecretFromHash(/^#\/monochrome-session\?s=([^&]+)/) || handoff;
     const m = location.hash.match(/^#\/jobs\/(\d+)$/);
     selected = m ? Number(m[1]) : null;
-    tab = pages[location.hash] ?? "downloads";
+    const [page, params] = location.hash.split("?");
+    tab = pages[page] ?? "downloads";
+    wantedQuery = tab === "wanted" ? (new URLSearchParams(params).get("q") ?? "") : "";
     if (key) refresh();
   }
 
@@ -138,7 +141,7 @@
       <TabsPanel value="wanted">
         <div class="page body">
           {#if error}<p class="error" role="alert">{error}</p>{/if}
-          <WantedList {wanted} onchange={refresh} onfail={fail} />
+          <WantedList {wanted} query={wantedQuery} onchange={refresh} onfail={fail} />
         </div>
       </TabsPanel>
 

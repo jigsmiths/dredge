@@ -1,9 +1,12 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"log/slog"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/jigsmiths/dredge/internal/listenbrainz"
@@ -53,6 +56,31 @@ func TestLookupTakesTheRecordingListenBrainzFinds(t *testing.T) {
 	want := track.Track{Title: "Karma Police", Artists: []string{"Radiohead"}, Album: "OK Computer", DurationMS: 262133, ISRC: "GBAYE9701368"}
 	if err != nil || !ok || !reflect.DeepEqual(got, want) || dz.asked != 0 {
 		t.Errorf("got %+v, %v, %v, asked Deezer %d times; want %+v", got, ok, err, dz.asked, want)
+	}
+}
+
+func TestLookupTakesTheReleaseOnAnotherFormat(t *testing.T) {
+	physical := karmaPolice
+	physical.Note = "physical version"
+	dz := &fakeDeezer{}
+	got, ok, err := songLookup{finder: mapped, recordings: recordings(physical), fallback: dz}.Lookup(context.Background(), typed)
+	if err != nil || !ok || got.ISRC != physical.ISRC || dz.asked != 0 {
+		t.Errorf("got %+v, %v, %v, asked Deezer %d times", got, ok, err, dz.asked)
+	}
+}
+
+func TestLookupLogsWhyItDropsARecording(t *testing.T) {
+	var buf bytes.Buffer
+	prev := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&buf, nil)))
+	t.Cleanup(func() { slog.SetDefault(prev) })
+	live := karmaPolice
+	live.Note = "live, 2003-08-23"
+	_, _, _ = songLookup{finder: mapped, recordings: recordings(live), fallback: &fakeDeezer{}}.Lookup(context.Background(), typed)
+	for _, want := range []string{`reason="another version"`, "recording=m1", `note="live, 2003-08-23"`} {
+		if !strings.Contains(buf.String(), want) {
+			t.Errorf("log %q lacks %s", buf.String(), want)
+		}
 	}
 }
 
