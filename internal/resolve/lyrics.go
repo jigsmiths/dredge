@@ -11,7 +11,7 @@ import (
 )
 
 const (
-	lyricSongs     = 3
+	lyricSongs     = 5
 	perSongResults = 15
 )
 
