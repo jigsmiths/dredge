@@ -47,7 +47,7 @@ var (
 	otherVersion = regexp.MustCompile(`(?i)\b(?:` + otherVersionWords + `)\b`)
 
 	namedVersion         = regexp.MustCompile(`(?i)\bversion\s*[)\]]?\s*$`)
-	sameRecordingVersion = regexp.MustCompile(`(?i)\b(?:album|single|original|explicit|clean|radio|remaster(?:ed)?)\b|['’]s\s+version`)
+	sameRecordingVersion = regexp.MustCompile(`(?i)\b(?:album|single|original|explicit|clean|radio|physical|digital|cd|lp|vinyl|remaster(?:ed)?)\b|['’]s\s+version`)
 )
 
 func IsOtherVersion(title string) bool {
