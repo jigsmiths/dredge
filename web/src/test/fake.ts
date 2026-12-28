@@ -6,6 +6,7 @@ export const fakeApi = {
   get: vi.fn<(id: number) => Promise<JobDetail>>(),
   submit: vi.fn(),
   search: vi.fn(),
+  searchLyrics: vi.fn(),
   submitTrack: vi.fn(),
   retry: vi.fn(),
   cancel: vi.fn(),

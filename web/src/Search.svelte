@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { api, clock, isLink, splitTitleArtist, type Hit, type SearchBy } from "./api";
+  import { api, clock, isLink, splitTitleArtist, type Hit, type SearchBy, type Song } from "./api";
   import { Button } from "@ui-sdk/svelte/button";
   import { Field, FieldDescription, FieldLabel, FieldLegend, FieldSet } from "@ui-sdk/svelte/field";
   import { Input } from "@ui-sdk/svelte/input";
@@ -14,6 +14,9 @@
 
   let link = $state("");
   let hits = $state<Hit[] | null>(null);
+  let missing = $state<Song[]>([]);
+  let wantedSongs = $state<string[]>([]);
+  const songKey = (s: Song) => `${s.artist} - ${s.title}`;
   let searched = $state("");
   let searching = $state("");
   let busy = $state(false);
@@ -37,7 +40,13 @@
         await onchange();
         location.hash = `#/jobs/${j.id}`;
       } else {
-        hits = await api.search(text, by[0]);
+        if (byLyrics) {
+          ({ hits, missing } = await api.searchLyrics(text));
+        } else {
+          hits = await api.search(text);
+          missing = [];
+        }
+        wantedSongs = [];
         searched = text;
         error = "";
         ({ title: wantTitle, artist: wantArtist } = byLyrics ? { title: "", artist: "" } : splitTitleArtist(text));
@@ -57,6 +66,17 @@
       error = "";
       await onchange();
       location.hash = `#/jobs/${j.id}`;
+    } catch (e) {
+      onfail(e);
+    }
+  }
+
+  async function wantSong(s: Song) {
+    try {
+      await api.want(s.title, s.artist);
+      wantedSongs = [...wantedSongs, songKey(s)];
+      error = "";
+      await onchange();
     } catch (e) {
       onfail(e);
     }
@@ -124,6 +144,19 @@
       </div>
     {:else}
       <p class="muted">Nothing downloadable found.</p>
+    {/each}
+    {#each missing as s (songKey(s))}
+      <div class="row hit">
+        <span class="name">{s.title}</span>
+        <span class="muted">{s.artist} · <span>Not downloadable yet</span></span>
+        {#if wantedSongs.includes(songKey(s))}
+          <span class="muted">On the wanted list</span>
+        {:else}
+          <Button onclick={() => wantSong(s)} aria-label="Want {songKey(s)}" pendingAnnouncement="Adding to the wanted list">
+            <span class="spinner" data-show="pending" aria-hidden="true"></span>Want this
+          </Button>
+        {/if}
+      </div>
     {/each}
     <form class="panel" onsubmit={want}>
       <FieldSet>
