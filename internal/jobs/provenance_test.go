@@ -268,6 +268,7 @@ func TestARecommendationTrackFromSoulseekIsProvisionalAndJoinsItsPlaylist(t *tes
 	const path = "Singles/Ashe/Stop The Wedding!.flac"
 	r.waitMember(lbLink, "Stop The Wedding!", path)
 	r.waitWanted("emptied", func(ws map[string]Wanted) bool { return len(ws) == 0 })
+	r.waitForJobs(2)
 	if p, ok := r.provisional()[path]; !ok || p.KeptAt != nil {
 		t.Errorf("provisional = %+v, want %s, not kept", r.provisional(), path)
 	}

@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/dhowden/tag"
+	"github.com/jigsmiths/dredge/internal/library"
 	"github.com/jigsmiths/dredge/internal/monochrome"
 	"github.com/jigsmiths/dredge/internal/slskd"
 	"github.com/jigsmiths/dredge/internal/track"
@@ -132,6 +133,36 @@ func TestAWantedTrackMissingFromTheCatalogueIsFetchedFromSoulseek(t *testing.T) 
 	}
 	if p, ok, _ := r.m.deps.Library.ByISRC(context.Background(), "USAT22604492"); !ok {
 		t.Errorf("not indexed: %q", p)
+	}
+}
+
+type shutdownOnAdd struct {
+	Library
+	shutdown context.CancelFunc
+}
+
+func (l shutdownOnAdd) Add(ctx context.Context, e library.Entry) error {
+	l.shutdown()
+	return l.Library.Add(ctx, e)
+}
+
+func TestAShutdownWhileIndexingASoulseekFileStillRecordsItAsProvisional(t *testing.T) {
+	r := newRig(t)
+	r.m.deps.Soulseek = &fakeSoulseek{t: t, ms: 198400}
+	if err := r.m.Store.addWanted(context.Background(), stopTheWedding, "not stocked", Recommendation, CatalogueMissing); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	r.m.deps.Library = shutdownOnAdd{r.m.deps.Library, cancel}
+	r.m.CheckWanted()
+	if err := r.m.Run(ctx); err != nil {
+		t.Fatal(err)
+	}
+
+	const path = "Singles/Ashe/Stop The Wedding!.flac"
+	if p, ok := r.provisional()[path]; !ok || p.KeptAt != nil {
+		t.Errorf("provisional = %+v, want %s, not kept", r.provisional(), path)
 	}
 }
 

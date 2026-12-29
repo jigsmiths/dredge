@@ -302,7 +302,7 @@ func (m *Manager) file(ctx context.Context, t track.Track, src string) (string, 
 		size = fi.Size()
 	}
 	entry := library.Entry{Path: dst, ISRC: t.ISRC, Title: t.Title, Artists: t.Artists}
-	if err := m.deps.Library.Add(ctx, entry); err != nil {
+	if err := m.deps.Library.Add(context.WithoutCancel(ctx), entry); err != nil {
 		return "", 0, fmt.Errorf("filed at %s but not indexed: %w", dst, err)
 	}
 	return dst, size, nil
