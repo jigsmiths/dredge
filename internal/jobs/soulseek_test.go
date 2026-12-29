@@ -166,6 +166,28 @@ func TestAShutdownWhileIndexingASoulseekFileStillRecordsItAsProvisional(t *testi
 	}
 }
 
+func TestASoulseekJobShutDownAfterItsTrackIsDoneFinishesOnTheNextStart(t *testing.T) {
+	s := &fakeSoulseek{ms: 198400}
+	r := soulseekRig(t, s)
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	lib := r.m.deps.Library
+	r.m.deps.Library = shutdownOnAdd{lib, cancel}
+	r.m.CheckWanted()
+	if err := r.m.Run(ctx); err != nil {
+		t.Fatal(err)
+	}
+
+	r.m.deps.Library = lib
+	r.start()
+	if j := r.onlyJob(); j.Status != Done || j.Error != "" || j.Counts[TrackDone] != 1 {
+		t.Errorf("job = %+v, want it done", j)
+	}
+	if s.fetched() != 1 {
+		t.Errorf("Soulseek was asked %d times, want once", s.fetched())
+	}
+}
+
 func TestAWantedTrackSoulseekOnlyHasAsAnMP3IsFiledAsAnMP3(t *testing.T) {
 	s := &fakeSoulseek{ms: 198400, mp3: true}
 	r := soulseekRig(t, s)
