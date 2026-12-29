@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/jigsmiths/dredge/internal/genius"
+	"github.com/jigsmiths/dredge/internal/jobs"
 	"github.com/jigsmiths/dredge/internal/match"
 	"github.com/jigsmiths/dredge/internal/resolve"
 	"github.com/jigsmiths/dredge/internal/source"
@@ -30,22 +32,29 @@ func searchCommand(ctx context.Context, e *env, args []string) error {
 	}
 	defer d.close()
 
-	hits, err := find(ctx, d, q, o.lyrics)
+	res, err := find(ctx, d, q, o.lyrics)
+	if err != nil {
+		return err
+	}
+	hits := res.Hits
+	sts, lacking, err := statuses(ctx, d, res)
 	if err != nil {
 		return err
 	}
 	if len(hits) == 0 {
 		say(e.out, "no downloadable matches\n")
+		sayNotInCatalogue(e, res.NotInCatalogue, lacking)
 		return nil
 	}
 	for i, h := range hits {
 		c := h.Candidate
-		say(e.out, "%2d  %s - %s  (%s)  [%s]", i+1, strings.Join(c.Artists, ", "), c.Title, clock(c.DurationMS), c.ISRC)
+		say(e.out, "%2d  %s - %s  (%s)  [%s]%s", i+1, strings.Join(c.Artists, ", "), c.Title, clock(c.DurationMS), c.ISRC, tag(sts[i]))
 		if h.Via != "" {
 			say(e.out, "  via %q", h.Via)
 		}
 		say(e.out, "\n")
 	}
+	sayNotInCatalogue(e, res.NotInCatalogue, lacking)
 	if o.pick == 0 {
 		say(e.out, "download one with the same words and --get N\n")
 		return nil
@@ -80,19 +89,56 @@ func searchCommand(ctx context.Context, e *env, args []string) error {
 	return s.get(ctx, e)
 }
 
-func find(ctx context.Context, d *deps, q string, byLyrics bool) ([]resolve.LyricHit, error) {
+func find(ctx context.Context, d *deps, q string, byLyrics bool) (resolve.LyricResult, error) {
 	if byLyrics {
 		return resolve.ByLyrics(ctx, d.lyrics, d.search, q)
 	}
 	cands, err := d.search.Search(ctx, q, searchLimit)
 	if err != nil {
-		return nil, err
+		return resolve.LyricResult{}, err
 	}
-	var out []resolve.LyricHit
+	var res resolve.LyricResult
 	for _, c := range match.Distinct(cands) {
-		out = append(out, resolve.LyricHit{Candidate: c})
+		res.Hits = append(res.Hits, resolve.LyricHit{Candidate: c})
 	}
-	return out, nil
+	return res, nil
+}
+
+func sayNotInCatalogue(e *env, songs []genius.Song, sts []jobs.SearchStatus) {
+	for i, s := range songs {
+		if sts[i].State == jobs.StateNew {
+			say(e.out, "not in the catalogue: %s - %s (want it from the web page)\n", s.Artist, s.Title)
+		} else {
+			say(e.out, "not in the catalogue: %s - %s%s\n", s.Artist, s.Title, tag(sts[i]))
+		}
+	}
+}
+
+func statuses(ctx context.Context, d *deps, res resolve.LyricResult) (hits, lacking []jobs.SearchStatus, err error) {
+	m := jobs.NewManager(jobs.NewStore(d.conn), jobs.Deps{Library: d.index})
+	var ask []jobs.SearchHit
+	for _, h := range res.Hits {
+		ask = append(ask, jobs.SearchHit{ISRC: h.ISRC, Title: h.Title, Artists: h.Artists})
+	}
+	if hits, err = m.Statuses(ctx, ask); err != nil {
+		return nil, nil, err
+	}
+	ask = nil
+	for _, s := range res.NotInCatalogue {
+		ask = append(ask, jobs.SearchHit{Title: s.Title, Artists: []string{s.Artist}})
+	}
+	lacking, err = m.Statuses(ctx, ask)
+	return hits, lacking, err
+}
+
+func tag(s jobs.SearchStatus) string {
+	switch s.State {
+	case jobs.StateNew:
+		return ""
+	case jobs.StateDownloaded, jobs.StateDownloading, jobs.StateQueued:
+		return fmt.Sprintf("  [%s, job %d]", s.State, s.JobID)
+	}
+	return fmt.Sprintf("  [%s]", s.State)
 }
 
 func clock(ms int) string { return fmt.Sprintf("%d:%02d", ms/60000, ms/1000%60) }

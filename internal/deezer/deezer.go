@@ -23,7 +23,7 @@ const (
 	defaultAPI     = "https://api.deezer.com"
 	maxAttempts    = 3
 	maxPage        = 4 << 20
-	requestTimeout = 15 * time.Second
+	requestTimeout = 5 * time.Second
 	searchLimit    = 25
 	topLimit       = 10
 	albumLimit     = 100

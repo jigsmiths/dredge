@@ -45,9 +45,17 @@ export type Wanted = {
   checked_at?: string;
 };
 
-export type Hit ={ isrc: string; title: string; artists: string[]; duration_ms: number; lyric_match?: string };
+export type SearchStatus =
+  | { status: "new" | "have" | "wanted" }
+  | { status: "downloaded" | "downloading" | "queued"; job_id: number };
+
+export type Hit = { isrc: string; title: string; artists: string[]; duration_ms: number; lyric_match?: string } & SearchStatus;
 
 export type SearchBy = "title" | "lyrics";
+
+export type Song = { title: string; artist: string } & SearchStatus;
+
+export type LyricHits = { hits: Hit[]; not_in_catalogue: Song[] };
 
 export type SessionStatus = { state: "none" | "valid" | "expired" | "rejected"; expires?: string };
 
@@ -122,8 +130,8 @@ export const api = {
   list: () => call<Job[]>("GET", "/jobs"),
   get: (id: number, since = 0) => call<JobDetail>("GET", `/jobs/${id}?since=${since}`),
   submit: (url: string) => call<Job>("POST", "/jobs", { url }),
-  search: (q: string, by: SearchBy = "title") =>
-    call<Hit[]>("GET", `/search?q=${encodeURIComponent(q)}&by=${by}`),
+  search: (q: string) => call<Hit[]>("GET", `/search?q=${encodeURIComponent(q)}`),
+  searchLyrics: (q: string) => call<LyricHits>("GET", `/search?q=${encodeURIComponent(q)}&by=lyrics`),
   submitTrack: (h: Hit) =>
     call<Job>("POST", "/jobs", { isrc: h.isrc, title: h.title, artists: h.artists }),
   retry: (id: number) => call<Job>("POST", `/jobs/${id}/retry`),
@@ -132,6 +140,7 @@ export const api = {
   wanted: () => call<Wanted[]>("GET", "/wanted"),
   want: (title: string, artist: string) => call<void>("POST", "/wanted", { title, artists: [artist] }),
   checkWanted: () => call<void>("POST", "/wanted/check"),
+  checkWantedTrack: (id: number) => call<void>("POST", `/wanted/${id}/check`),
   unwant: (id: number) => call<void>("DELETE", `/wanted/${id}`),
   wantSettings: () => call<WantSettings>("GET", "/wanted/settings"),
   saveWantSettings: (s: WantSettings) => call<WantSettings>("PUT", "/wanted/settings", s),

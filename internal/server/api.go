@@ -87,6 +87,7 @@ func (a *api) routes(r chi.Router) {
 	r.Post("/wanted/check", a.checkWanted)
 	r.Get("/wanted/settings", a.wantSettings)
 	r.Put("/wanted/settings", a.saveWantSettings)
+	r.Post("/wanted/{id}/check", a.checkWantedTrack)
 	r.Delete("/wanted/{id}", a.unwant)
 	r.Get("/monochrome/session", a.session)
 	r.Put("/monochrome/session", a.saveSession)
@@ -182,6 +183,20 @@ func (a *api) checkWanted(w http.ResponseWriter, _ *http.Request) {
 	w.WriteHeader(http.StatusAccepted)
 }
 
+func (a *api) checkWantedTrack(w http.ResponseWriter, r *http.Request) {
+	id, err := strconv.ParseInt(chi.URLParam(r, "id"), 10, 64)
+	if err == nil {
+		err = a.Jobs.CheckWantedTrack(r.Context(), id)
+	} else {
+		err = jobs.ErrWantedNotFound
+	}
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusAccepted)
+}
+
 func (a *api) unwant(w http.ResponseWriter, r *http.Request) {
 	id, err := strconv.ParseInt(chi.URLParam(r, "id"), 10, 64)
 	if err == nil {
@@ -243,6 +258,18 @@ type hit struct {
 	Artists    []string `json:"artists"`
 	DurationMS int      `json:"duration_ms"`
 	LyricMatch string   `json:"lyric_match,omitempty"`
+	jobs.SearchStatus
+}
+
+type song struct {
+	Title  string `json:"title"`
+	Artist string `json:"artist"`
+	jobs.SearchStatus
+}
+
+type lyricHits struct {
+	Hits           []hit  `json:"hits"`
+	NotInCatalogue []song `json:"not_in_catalogue"`
 }
 
 // search lists the downloadable recordings for a free-text query, one per ISRC.
@@ -262,10 +289,14 @@ func (a *api) search(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		for _, c := range match.Distinct(cands) {
-			out = append(out, hit{c.ISRC, c.Title, c.Artists, c.DurationMS, ""})
+			out = append(out, hit{ISRC: c.ISRC, Title: c.Title, Artists: c.Artists, DurationMS: c.DurationMS})
+		}
+		if err := a.withStatuses(r.Context(), out, nil); err != nil {
+			fail(w, err)
+			return
 		}
 	case "lyrics":
-		hits, err := resolve.ByLyrics(r.Context(), a.Lyrics, a.Search, q)
+		res, err := resolve.ByLyrics(r.Context(), a.Lyrics, a.Search, q)
 		if errors.Is(err, resolve.ErrLyricsOff) {
 			writeError(w, http.StatusBadRequest, err.Error())
 			return
@@ -275,14 +306,49 @@ func (a *api) search(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusBadGateway, "the lyrics could not be searched")
 			return
 		}
-		for _, h := range hits {
-			out = append(out, hit{h.ISRC, h.Title, h.Artists, h.DurationMS, h.Via})
+		for _, h := range res.Hits {
+			out = append(out, hit{ISRC: h.ISRC, Title: h.Title, Artists: h.Artists, DurationMS: h.DurationMS, LyricMatch: h.Via})
 		}
+		lacking := []song{}
+		for _, s := range res.NotInCatalogue {
+			lacking = append(lacking, song{Title: s.Title, Artist: s.Artist})
+		}
+		if err := a.withStatuses(r.Context(), out, lacking); err != nil {
+			fail(w, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, lyricHits{out, lacking})
+		return
 	default:
 		writeError(w, http.StatusBadRequest, "by must be title or lyrics")
 		return
 	}
 	writeJSON(w, http.StatusOK, out)
+}
+
+func (a *api) withStatuses(ctx context.Context, hits []hit, songs []song) error {
+	var ask []jobs.SearchHit
+	for _, h := range hits {
+		ask = append(ask, jobs.SearchHit{ISRC: h.ISRC, Title: h.Title, Artists: h.Artists})
+	}
+	sts, err := a.Jobs.Statuses(ctx, ask)
+	if err != nil {
+		return err
+	}
+	for i := range hits {
+		hits[i].SearchStatus = sts[i]
+	}
+	ask = nil
+	for _, s := range songs {
+		ask = append(ask, jobs.SearchHit{Title: s.Title, Artists: []string{s.Artist}})
+	}
+	if sts, err = a.Jobs.Statuses(ctx, ask); err != nil {
+		return err
+	}
+	for i := range songs {
+		songs[i].SearchStatus = sts[i]
+	}
+	return nil
 }
 
 func (a *api) list(w http.ResponseWriter, r *http.Request) {

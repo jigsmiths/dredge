@@ -46,6 +46,14 @@ func TestListCheckAndRemoveWantedTracks(t *testing.T) {
 	if code, _, _ := call(t, h, "POST", "/api/wanted/check", ""); code != http.StatusAccepted {
 		t.Errorf("check = %d, want 202", code)
 	}
+	if code, _, _ := call(t, h, "POST", "/api/wanted/1/check", ""); code != http.StatusAccepted {
+		t.Errorf("check one = %d, want 202", code)
+	}
+	for _, p := range []string{"/api/wanted/99/check", "/api/wanted/abc/check"} {
+		if code, _, _ := call(t, h, "POST", p, ""); code != http.StatusNotFound {
+			t.Errorf("POST %s = %d, want 404", p, code)
+		}
+	}
 	if code, _, _ := call(t, h, "DELETE", "/api/wanted/1", ""); code != http.StatusNoContent {
 		t.Errorf("delete = %d, want 204", code)
 	}

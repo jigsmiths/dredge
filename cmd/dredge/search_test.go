@@ -3,10 +3,12 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 
 	"github.com/jigsmiths/dredge/internal/genius"
+	"github.com/jigsmiths/dredge/internal/jobs"
 	"github.com/jigsmiths/dredge/internal/match"
 )
 
@@ -59,6 +61,41 @@ func TestSearchWithNoHitsSaysSo(t *testing.T) {
 	}
 }
 
+func TestSearchTagsWhatDredgeAlreadyHasOrWants(t *testing.T) {
+	r := newRig(t)
+	withHits(r)
+	if err := r.run("search", "barracuda", "--get", "1"); err != nil {
+		t.Fatalf("%v\n%s", err, r.out.String())
+	}
+	m := jobs.NewManager(jobs.NewStore(r.conn), jobs.Deps{})
+	if err := m.Want(context.Background(), "Barracuda (Live)", []string{"Heart"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.run("search", "barracuda"); err != nil {
+		t.Fatal(err)
+	}
+	out := r.out.String()
+	if !strings.Contains(out, "Heart - Barracuda  (4:21)  [USSM10009075]  [have]") || !strings.Contains(out, "[USXX10000001]  [wanted]") {
+		t.Errorf("output:\n%s", out)
+	}
+}
+
+func TestSearchNamesTheJobThatHoldsAHit(t *testing.T) {
+	r := newRig(t)
+	withHits(r)
+	m := jobs.NewManager(jobs.NewStore(r.conn), jobs.Deps{})
+	j, _, err := m.SubmitTrack(context.Background(), "USSM10009075", "Barracuda", []string{"Heart"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := r.run("search", "barracuda"); err != nil {
+		t.Fatal(err)
+	}
+	if want := fmt.Sprintf("[USSM10009075]  [queued, job %d]", j.ID); !strings.Contains(r.out.String(), want) {
+		t.Errorf("output is missing %q:\n%s", want, r.out.String())
+	}
+}
+
 func TestSearchGetDownloadsThePickedResult(t *testing.T) {
 	r := newRig(t)
 	withHits(r)
@@ -86,6 +123,36 @@ func TestSearchGetRejectsANumberOutsideTheList(t *testing.T) {
 type fakeLyrics []genius.Song
 
 func (f fakeLyrics) Find(context.Context, string, int) ([]genius.Song, error) { return f, nil }
+
+func TestSearchByLyricsNamesTheSongsTheCatalogueLacks(t *testing.T) {
+	r := newRig(t)
+	r.lyrics = fakeLyrics{{Title: "barracuda", Artist: "Heart"}, {Title: "Nicole Kidman", Artist: "ADÉLA"}}
+	if err := r.run("search", "--lyrics", "every single night"); err != nil {
+		t.Fatal(err)
+	}
+	out := r.out.String()
+	if !strings.Contains(out, "1  Heart - Barracuda") || !strings.Contains(out, "not in the catalogue: ADÉLA - Nicole Kidman") {
+		t.Errorf("output:\n%s", out)
+	}
+
+	r.lyrics = fakeLyrics{{Title: "Nicole Kidman", Artist: "ADÉLA"}}
+	if err := r.run("search", "--lyrics", "every single night"); err != nil {
+		t.Fatal(err)
+	}
+	if out := r.out.String(); !strings.Contains(out, "no downloadable matches") || !strings.Contains(out, "not in the catalogue: ADÉLA - Nicole Kidman") {
+		t.Errorf("only missing songs:\n%s", out)
+	}
+
+	if err := jobs.NewManager(jobs.NewStore(r.conn), jobs.Deps{}).Want(context.Background(), "Nicole Kidman", []string{"ADÉLA"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.run("search", "--lyrics", "every single night"); err != nil {
+		t.Fatal(err)
+	}
+	if out := r.out.String(); !strings.Contains(out, "not in the catalogue: ADÉLA - Nicole Kidman  [wanted]") {
+		t.Errorf("a wanted song is not tagged:\n%s", out)
+	}
+}
 
 func TestSearchByLyricsListsTheSongsAndDownloadsThePick(t *testing.T) {
 	r := newRig(t)

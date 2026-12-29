@@ -39,17 +39,60 @@ describe("search", () => {
   });
 
   test("searches lyrics when Lyrics is pressed and names the song each hit came from", async () => {
-    fakeApi.search.mockResolvedValue([
-      { isrc: "USSM10009075", title: "Barracuda", artists: ["Heart"], duration_ms: 261933, lyric_match: "Heart - Barracuda" },
-    ]);
+    fakeApi.searchLyrics.mockResolvedValue({
+      hits: [{ isrc: "USSM10009075", title: "Barracuda", artists: ["Heart"], duration_ms: 261933, lyric_match: "Heart - Barracuda", status: "new" }],
+      not_in_catalogue: [],
+    });
     const user = userEvent.setup();
     render(App);
     await user.click(await screen.findByRole("button", { name: "Lyrics" }));
     await user.type(screen.getByRole("textbox", { name: "Lyrics" }), "you lying so low");
     await user.click(screen.getByRole("button", { name: "Search" }));
 
-    expect(fakeApi.search).toHaveBeenCalledWith("you lying so low", "lyrics");
+    expect(fakeApi.searchLyrics).toHaveBeenCalledWith("you lying so low");
     expect(await screen.findByText("Lyrics of Heart - Barracuda")).toBeTruthy();
+  });
+
+  test("results say what dredge already does with them and link to it", async () => {
+    const hit = (isrc: string, title: string) => ({ isrc, title, artists: ["Heart"], duration_ms: 200000 });
+    fakeApi.searchLyrics.mockResolvedValue({
+      hits: [
+        { ...hit("A1", "Owned"), status: "have" },
+        { ...hit("A2", "Fetched"), status: "downloaded", job_id: 3 },
+        { ...hit("A3", "Coming"), status: "downloading", job_id: 4 },
+        { ...hit("A4", "Waiting"), status: "queued", job_id: 5 },
+        { ...hit("A5", "Fresh"), status: "new" },
+      ],
+      not_in_catalogue: [{ title: "Nicole Kidman", artist: "ADÉLA", status: "wanted" }],
+    });
+    const user = userEvent.setup();
+    render(App);
+    await user.click(await screen.findByRole("button", { name: "Lyrics" }));
+    await user.type(screen.getByRole("textbox", { name: "Lyrics" }), "every single night");
+    await user.click(screen.getByRole("button", { name: "Search" }));
+
+    expect(await screen.findByText("In your library")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Downloaded, see job 3" }).getAttribute("href")).toBe("#/jobs/3");
+    expect(screen.getByRole("link", { name: "Downloading, see job 4" }).getAttribute("href")).toBe("#/jobs/4");
+    expect(screen.getByRole("link", { name: "Queued, see job 5" }).getAttribute("href")).toBe("#/jobs/5");
+    expect(screen.getByRole("link", { name: "On the wanted list" }).getAttribute("href")).toBe("#/wanted?q=Nicole%20Kidman");
+    expect(screen.getAllByRole("button", { name: "Download" })).toHaveLength(1);
+    expect(screen.queryByRole("button", { name: /^Want ADÉLA/ })).toBeNull();
+  });
+
+  test("a lyric match the catalogue lacks can be wanted in one press", async () => {
+    fakeApi.searchLyrics.mockResolvedValue({ hits: [], not_in_catalogue: [{ title: "Nicole Kidman", artist: "ADÉLA", status: "new" }] });
+    fakeApi.want.mockResolvedValue(undefined);
+    const user = userEvent.setup();
+    render(App);
+    await user.click(await screen.findByRole("button", { name: "Lyrics" }));
+    await user.type(screen.getByRole("textbox", { name: "Lyrics" }), "every single night");
+    await user.click(screen.getByRole("button", { name: "Search" }));
+
+    expect(await screen.findByText("Not downloadable yet")).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Want ADÉLA - Nicole Kidman" }));
+    expect(fakeApi.want).toHaveBeenCalledWith("Nicole Kidman", "ADÉLA");
+    expect(await screen.findByText("On the wanted list")).toBeTruthy();
   });
 
   test("the wanted form has labelled Title and Artist fields filled from the query", async () => {
@@ -126,6 +169,19 @@ describe("the Wanted tab", () => {
     await user.click(tab);
     expect(location.hash).toBe("#/wanted");
     expect(await screen.findByText("Orbiter")).toBeTruthy();
+  });
+
+  test("a link with a query opens the wanted page filtered to it", async () => {
+    fakeApi.wanted.mockResolvedValue([
+      ...wanted,
+      { id: 9, title: "Nicole Kidman", artists: ["ADÉLA"], added_at: "2026-12-01T10:00:00Z" },
+    ]);
+    location.hash = "#/wanted?q=Nicole%20Kidman";
+    render(App);
+
+    expect(await screen.findByText("Nicole Kidman")).toBeTruthy();
+    expect(screen.queryByText("Orbiter")).toBeNull();
+    expect(screen.getByRole("searchbox", { name: "Filter" })).toHaveProperty("value", "Nicole Kidman");
   });
 
   test("shows why a track could not be removed", async () => {

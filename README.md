@@ -49,6 +49,7 @@ Run `dredge` with no command to see every command and flag.
 | `DREDGE_NAVIDROME_URL` | unset | Navidrome address, for recommendations |
 | `DREDGE_SECRET_KEY` | unset | any long random text; encrypts the stored Navidrome passwords |
 | `DREDGE_GENIUS_TOKEN` | unset | Genius client access token, for searching by lyrics |
+| `DREDGE_LISTENBRAINZ_TOKEN` | unset | any ListenBrainz user token; Weekly Discovery then uses ListenBrainz, not Deezer, and songs added by name try it first |
 | `PYROSCOPE_SERVER_ADDRESS` | unset | send profiles from `serve` to Pyroscope |
 
 Without `DREDGE_API_KEY` every `/api` route is open, so keep dredge on a private network.

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { api, clock, isLink, splitTitleArtist, type Hit, type SearchBy } from "./api";
+  import { api, clock, isLink, splitTitleArtist, type Hit, type SearchBy, type SearchStatus, type Song } from "./api";
   import { Button } from "@ui-sdk/svelte/button";
   import { Field, FieldDescription, FieldLabel, FieldLegend, FieldSet } from "@ui-sdk/svelte/field";
   import { Input } from "@ui-sdk/svelte/input";
@@ -14,6 +14,9 @@
 
   let link = $state("");
   let hits = $state<Hit[] | null>(null);
+  let notInCatalogue = $state<Song[]>([]);
+  let wantedSongs = $state<string[]>([]);
+  const songKey = (s: Song) => `${s.artist} - ${s.title}`;
   let searched = $state("");
   let searching = $state("");
   let busy = $state(false);
@@ -37,7 +40,13 @@
         await onchange();
         location.hash = `#/jobs/${j.id}`;
       } else {
-        hits = await api.search(text, by[0]);
+        if (byLyrics) {
+          ({ hits, not_in_catalogue: notInCatalogue } = await api.searchLyrics(text));
+        } else {
+          hits = await api.search(text);
+          notInCatalogue = [];
+        }
+        wantedSongs = [];
         searched = text;
         error = "";
         ({ title: wantTitle, artist: wantArtist } = byLyrics ? { title: "", artist: "" } : splitTitleArtist(text));
@@ -49,6 +58,8 @@
     }
   }
 
+  const jobLabels = { downloaded: "Downloaded", downloading: "Downloading", queued: "Queued" };
+
   async function pick(h: Hit) {
     try {
       const j = await api.submitTrack(h);
@@ -57,6 +68,17 @@
       error = "";
       await onchange();
       location.hash = `#/jobs/${j.id}`;
+    } catch (e) {
+      onfail(e);
+    }
+  }
+
+  async function wantSong(s: Song) {
+    try {
+      await api.want(s.title, s.artist);
+      wantedSongs = [...wantedSongs, songKey(s)];
+      error = "";
+      await onchange();
     } catch (e) {
       onfail(e);
     }
@@ -78,6 +100,16 @@
     }
   }
 </script>
+
+{#snippet known(s: SearchStatus, title: string)}
+  {#if s.status === "have"}
+    <span class="muted">In your library</span>
+  {:else if s.status === "wanted"}
+    <a href="#/wanted?q={encodeURIComponent(title)}">On the wanted list</a>
+  {:else if "job_id" in s}
+    <a href="#/jobs/{s.job_id}">{jobLabels[s.status]}, see job {s.job_id}</a>
+  {/if}
+{/snippet}
 
 <div class="band">
   <form class="page search" onsubmit={go}>
@@ -118,12 +150,31 @@
           {h.artists.join(", ")} · {clock(h.duration_ms)}
           {#if h.lyric_match}<br /><small>Lyrics of {h.lyric_match}</small>{/if}
         </span>
-        <Button onclick={() => pick(h)} pendingAnnouncement="Starting the download">
-          <span class="spinner" data-show="pending" aria-hidden="true"></span>Download
-        </Button>
+        {#if h.status === "new"}
+          <Button onclick={() => pick(h)} pendingAnnouncement="Starting the download">
+            <span class="spinner" data-show="pending" aria-hidden="true"></span>Download
+          </Button>
+        {:else}
+          {@render known(h, h.title)}
+        {/if}
       </div>
     {:else}
       <p class="muted">Nothing downloadable found.</p>
+    {/each}
+    {#each notInCatalogue as s (songKey(s))}
+      <div class="row hit">
+        <span class="name">{s.title}</span>
+        <span class="muted">{s.artist} · <span>Not downloadable yet</span></span>
+        {#if wantedSongs.includes(songKey(s))}
+          {@render known({ status: "wanted" }, s.title)}
+        {:else if s.status !== "new"}
+          {@render known(s, s.title)}
+        {:else}
+          <Button onclick={() => wantSong(s)} aria-label="Want {songKey(s)}" pendingAnnouncement="Adding to the wanted list">
+            <span class="spinner" data-show="pending" aria-hidden="true"></span>Want this
+          </Button>
+        {/if}
+      </div>
     {/each}
     <form class="panel" onsubmit={want}>
       <FieldSet>

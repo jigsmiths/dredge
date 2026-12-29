@@ -4,10 +4,14 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/jigsmiths/dredge/internal/db"
 	"github.com/jigsmiths/dredge/internal/genius"
+	"github.com/jigsmiths/dredge/internal/jobs"
+	"github.com/jigsmiths/dredge/internal/library"
 	"github.com/jigsmiths/dredge/internal/match"
 )
 
@@ -33,17 +37,61 @@ func (fakeLyrics) Find(_ context.Context, snippet string, _ int) ([]genius.Song,
 	if snippet == "boom" {
 		return nil, errors.New("genius down")
 	}
-	return []genius.Song{{Title: "barracuda", Artist: "Heart"}}, nil
+	return []genius.Song{{Title: "barracuda", Artist: "Heart"}, {Title: "Nicole Kidman", Artist: "ADÉLA"}}, nil
 }
 
-func TestSearchByLyricsNamesTheSongItFound(t *testing.T) {
-	h := New(Options{Search: lyricSearch{}, Lyrics: fakeLyrics{}})
-	code, _, raw := call(t, h, "GET", "/api/search?q=running+in+the+night&by=lyrics", "")
+func TestSearchByLyricsNamesTheSongItFoundAndTheOnesItLacks(t *testing.T) {
+	h := New(Options{Jobs: newManager(t), Search: lyricSearch{}, Lyrics: fakeLyrics{}})
+	code, j, raw := call(t, h, "GET", "/api/search?q=running+in+the+night&by=lyrics", "")
 	if code != http.StatusOK || strings.Count(raw, `"USSM10009075"`) != 1 || !strings.Contains(raw, `"lyric_match":"Heart - barracuda"`) {
 		t.Errorf("search: %d %s", code, raw)
 	}
+	if hits, _ := j["hits"].([]any); len(hits) != 2 {
+		t.Errorf("hits = %v", j["hits"])
+	}
+	if !strings.Contains(raw, `"not_in_catalogue":[{"title":"Nicole Kidman","artist":"ADÉLA","status":"new"}]`) {
+		t.Errorf("song not in the catalogue is not listed: %s", raw)
+	}
 	if code, _, _ := call(t, h, "GET", "/api/search?q=boom&by=lyrics", ""); code != http.StatusBadGateway {
 		t.Errorf("genius failure = %d, want 502", code)
+	}
+}
+
+func TestSearchSaysWhatDredgeAlreadyDoesWithEachHit(t *testing.T) {
+	h := newServer(t, "")
+	if code, _, raw := call(t, h, "POST", "/api/jobs", `{"isrc":"USSM10009075","title":"Barracuda","artists":["Heart"]}`); code != http.StatusAccepted {
+		t.Fatalf("submit: %d %s", code, raw)
+	}
+	_, _, raw := call(t, h, "GET", "/api/search?q=barracuda", "")
+	if !strings.Contains(raw, `"isrc":"USSM10009075","title":"Barracuda","artists":["Heart"],"duration_ms":261933,"status":"queued","job_id":1`) ||
+		!strings.Contains(raw, `"isrc":"USXX10000001","title":"Barracuda (Live)","artists":["Heart"],"duration_ms":300000,"status":"new"}`) {
+		t.Errorf("search: %s", raw)
+	}
+}
+
+func TestSearchByLyricsSaysASongIsAlreadyWanted(t *testing.T) {
+	h := New(Options{Jobs: newManager(t), Search: lyricSearch{}, Lyrics: fakeLyrics{}})
+	if code, _, raw := call(t, h, "POST", "/api/wanted", `{"title":"Nicole Kidman","artists":["ADÉLA"]}`); code != http.StatusCreated {
+		t.Fatalf("want: %d %s", code, raw)
+	}
+	_, _, raw := call(t, h, "GET", "/api/search?q=every+single+night&by=lyrics", "")
+	if !strings.Contains(raw, `{"title":"Nicole Kidman","artist":"ADÉLA","status":"wanted"}`) || !strings.Contains(raw, `"status":"new"`) {
+		t.Errorf("search: %s", raw)
+	}
+}
+
+func TestSearchFailsWhenItCannotReadTheJobs(t *testing.T) {
+	conn, err := db.Connect(filepath.Join(t.TempDir(), "t.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := jobs.NewManager(jobs.NewStore(conn), jobs.Deps{Library: library.NewIndex(conn)})
+	_ = conn.Close()
+	h := New(Options{Jobs: m, Search: lyricSearch{}, Lyrics: fakeLyrics{}})
+	for _, q := range []string{"barracuda", "every+single+night&by=lyrics"} {
+		if code, _, raw := call(t, h, "GET", "/api/search?q="+q, ""); code != http.StatusInternalServerError {
+			t.Errorf("%s: %d %s", q, code, raw)
+		}
 	}
 }
 
