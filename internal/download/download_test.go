@@ -206,6 +206,34 @@ func TestDownloadsTagsAndFilesATrack(t *testing.T) {
 	}
 }
 
+type cancelOnAdd struct {
+	fakeRecorder
+	cancel context.CancelFunc
+}
+
+func (r *cancelOnAdd) Add(ctx context.Context, e library.Entry) error {
+	r.cancel()
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	return r.fakeRecorder.Add(ctx, e)
+}
+
+func TestACancelWhileIndexingStillRecordsTheDownload(t *testing.T) {
+	opt, _ := setup(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	src := &fakeSource{stocked: map[string]bool{"USSM10009075": true}}
+	rec := &cancelOnAdd{cancel: cancel}
+	res := Run(ctx, []resolve.Item{need("USSM10009075", "Barracuda", "Heart")}, src, rec, opt)
+	if res[0].Outcome != Downloaded || res[0].Err != nil {
+		t.Errorf("result = %+v, want downloaded", res[0])
+	}
+	if len(rec.entries) != 1 {
+		t.Errorf("recorded = %+v, want the track", rec.entries)
+	}
+}
+
 func TestBytesCallbackNamesTheTrack(t *testing.T) {
 	opt, _ := setup(t)
 	var got []string

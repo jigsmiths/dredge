@@ -341,7 +341,7 @@ func one(ctx context.Context, it resolve.Item, src Source, rec Recorder, opt Opt
 		Path: dst, ISRC: it.Track.ISRC, Title: it.Track.Title,
 		Artists: append(append([]string{}, it.Track.Artists...), it.Track.AlbumArtist),
 	}
-	if err := rec.Add(ctx, entry); err != nil {
+	if err := rec.Add(context.WithoutCancel(ctx), entry); err != nil {
 		r.Outcome, r.Err = Failed, fmt.Errorf("downloaded to %s but not indexed: %w", dst, err)
 	}
 	return r
