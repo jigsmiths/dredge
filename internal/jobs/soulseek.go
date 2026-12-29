@@ -101,6 +101,9 @@ func (m *Manager) soulseek(ctx context.Context, j Job) error {
 	}
 	w, err := m.GetWanted(ctx, id)
 	if errors.Is(err, ErrWantedNotFound) {
+		if j.Counts[TrackDone]+j.Counts[TrackHave] > 0 {
+			return nil
+		}
 		return errors.New("the track is no longer wanted")
 	}
 	if err != nil {
